@@ -39,6 +39,17 @@ export function glide(box: Element, change: () => void) {
   box.animate({ height: [before, after], overflow: ['clip', 'clip'] }, { duration: 180, easing: 'ease-out' })
 }
 
+// How tall a box is by itself, or would be after a change, without the change ever being seen.
+export function heightOf(box: HTMLElement, change: (copy: HTMLElement) => void = () => {}): number {
+  const copy = box.cloneNode(true) as HTMLElement
+  copy.style.cssText = `position: absolute; visibility: hidden; width: ${getComputedStyle(box).width}`
+  change(copy)
+  box.after(copy)
+  const { offsetHeight } = copy
+  copy.remove()
+  return offsetHeight
+}
+
 // Most games listen for keys and taps on the window. Anything meant for the scores stops here.
 // Releases of a tap are let through, so a game never thinks a finger is still down.
 const OURS = ['keydown', 'keyup', 'keypress', 'pointerdown', 'mousedown', 'touchstart', 'click', 'input']

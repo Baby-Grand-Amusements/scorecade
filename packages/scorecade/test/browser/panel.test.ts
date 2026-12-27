@@ -1,0 +1,477 @@
+import { after, before, test, type TestContext } from 'node:test'
+import assert from 'node:assert/strict'
+import type { Page } from 'playwright'
+import { has, heard, type Lab, listen, openPage, startLab } from '../helpers/browser.ts'
+
+let lab: Lab
+before(async () => { lab = await startLab() })
+after(() => lab?.close())
+
+const OWN = '<h1>Game over</h1><p id="total">18,450</p><button id="again" autofocus>Play again</button>'
+const DIALOG = `<p>The game</p><dialog><score-panel>${OWN}</score-panel></dialog>`
+const LOOK = 'html, body, dialog, h1, p { margin: 0 } dialog { margin: auto; padding: 16px; border: 4px solid; box-sizing: border-box } h1 { font-size: 32px }'
+const HIDE = 'dialog:has(score-panel[waiting]) { visibility: hidden }'
+
+async function setup(t: TestContext, options: Partial<Parameters<typeof openPage>[2]> = {}) {
+  const context = await openPage(t, lab, { body: DIALOG, css: LOOK + HIDE, ...options })
+  const { page } = context
+  return {
+    ...context,
+    panel: page.locator('score-panel'),
+    open: () => page.evaluate(() => document.querySelector('dialog')!.showModal()),
+    close: () => page.evaluate(() => document.querySelector('dialog')!.close()),
+    focused: () => page.evaluate(() => {
+      let at = document.activeElement
+      while (at?.shadowRoot?.activeElement) at = at.shadowRoot.activeElement
+      return at?.id || at?.textContent || at?.tagName
+    }),
+    // Plays a round before the test begins, so that there is a player and a score.
+    async known() {
+      await context.play({ points: 500 })
+      await page.evaluate(() => (window as any).scores.setName('Ann'))
+      await page.waitForFunction(() => (window as any).scores.latest.status === 'saved')
+    }
+  }
+}
+
+interface Seen {
+  at: number
+  visible: boolean // anything at all of the panel
+  own: boolean
+  says: string
+  rows: string
+  message: string
+  width: number
+  height: number
+  own_top: number
+  moving: number
+}
+
+// Notes what was really painted in every frame, until the returned function is called.
+async function record(page: Page): Promise<() => Promise<Seen[]>> {
+  await page.evaluate(() => {
+    const seen: Seen[] = ((window as any).seen = [])
+    const began = performance.now()
+    const { port1, port2 } = new MessageChannel()
+    const shows = (element: Element | null | undefined): boolean =>
+      Boolean(element && element.getClientRects().length > 0 && getComputedStyle(element).visibility === 'visible')
+    port1.onmessage = () => {
+      if ((window as any).seen !== seen) return
+      requestAnimationFrame(frame)
+      const panel = document.querySelector('score-panel')
+      if (!panel) return
+      const box = (panel.closest('dialog') ?? panel).getBoundingClientRect()
+      const entry = panel.shadowRoot?.querySelector('score-entry')
+      const board = panel.shadowRoot?.querySelector('score-board')
+      const own = document.querySelector('#again')
+      const parts = [...panel.shadowRoot?.querySelectorAll('*') ?? [], ...entry?.shadowRoot?.querySelectorAll('*') ?? [], ...board?.shadowRoot?.querySelectorAll('*') ?? []]
+      const message = board?.shadowRoot?.querySelector('.rows > p')
+      seen.push({
+        at: performance.now() - began,
+        visible: shows(own) || parts.some(shows),
+        own: shows(own),
+        says: shows(entry) ? entry!.shadowRoot!.querySelector('p')!.textContent! : '',
+        rows: shows(board) ? [...board!.shadowRoot!.querySelectorAll('tbody tr')].map((row) => row.textContent).join() : '',
+        message: shows(message) ? message!.textContent! : '',
+        width: box.width,
+        height: box.height,
+        own_top: own!.getBoundingClientRect().top,
+        moving: [panel, entry, board].reduce((sum, element) => sum + (element?.shadowRoot?.getAnimations().length ?? 0), 0)
+      })
+    }
+    const frame = () => port2.postMessage('') // answered once this frame has been painted
+    frame()
+  })
+  return () => page.evaluate(() => {
+    const { seen } = window as any
+    ;(window as any).seen = null
+    return seen
+  })
+}
+const sizes = (frames: Seen[]) => [...new Set(frames.map(({ width, height }) => `${Math.round(width)}×${Math.round(height)}`))]
+
+// Opening complete
+
+test('shown after finish, everything is there in the first frame, for a first round and later ones', async (t) => {
+  const { page, close, serverIs, name, entry } = await setup(t)
+  await serverIs({ delay: 60 })
+  const round = async (points: number) => {
+    const stop = await record(page)
+    await page.evaluate(async (points) => {
+      await (window as any).play({ points })
+      document.querySelector('dialog')!.showModal()
+    }, points)
+    await page.waitForTimeout(400)
+    const frames = (await stop()).filter(({ visible }) => visible)
+    assert.deepEqual([...new Set(frames.map(({ says, rows, message }) => `${says} | ${rows} | ${message}`))].length, 1, JSON.stringify(frames[0]))
+    assert.equal(sizes(frames).length, 1, String(sizes(frames)))
+    assert.ok(frames.every(({ moving }) => moving === 0))
+    return frames[0]!
+  }
+  const first = await round(500)
+  assert.deepEqual([first.says, first.message], ['Nice run! Want it on the board?', 'No scores yet. Be the first!'])
+  await name('Ann')
+  await has(entry, "You're #1 today")
+  await page.waitForTimeout(300)
+  await close()
+  const second = await round(900)
+  assert.deepEqual([second.says, second.rows], ["You're #1 today. New best!", '1Ann you900'])
+  assert.deepEqual([second.width, second.height], [first.width, first.height])
+})
+
+test('shown before finish, nothing is seen or can be pressed until all of it is ready', async (t) => {
+  const { page, known, serverIs, panel, focused } = await setup(t)
+  await known()
+  await serverIs({ delay: 150 })
+  const stop = await record(page)
+  await listen(page)
+  await page.evaluate(() => {
+    document.querySelector('#again')!.addEventListener('click', () => { (window as any).pressed = true })
+    document.querySelector('dialog')!.showModal()
+    ;(window as any).play({ points: 900 })
+  })
+  assert.equal(await panel.getAttribute('waiting'), '')
+  await page.keyboard.press('Enter')
+  await page.mouse.click(300, 400)
+  assert.equal(await page.evaluate(() => (window as any).pressed), undefined)
+  await page.waitForTimeout(700)
+  assert.equal(await panel.getAttribute('waiting'), null)
+  const frames = await stop()
+  assert.ok(frames.filter(({ visible }) => !visible).length > 5)
+  const shown = frames.filter(({ visible }) => visible)
+  assert.equal(new Set(shown.map(({ says, rows, own }) => `${says} ${rows} ${own}`)).size, 1)
+  assert.deepEqual([shown[0]!.says, shown[0]!.rows, shown[0]!.own], ["You're #1 today. New best!", '1Ann you900', true])
+  assert.equal(sizes(shown).length, 1, String(sizes(shown)))
+  assert.equal(await focused(), 'again') // its autofocus, as soon as it can be seen
+})
+
+test('slow or broken scores hold the panel back for 0.8 seconds at most', async (t) => {
+  const { page, known, serverIs, panel, entry, rows } = await setup(t)
+  await known()
+  await serverIs({ delay: 2_000 })
+  const waited = await page.evaluate(async () => {
+    const began = performance.now()
+    document.querySelector('dialog')!.showModal()
+    const result = await (window as any).play({ points: 900 })
+    return { result, ms: performance.now() - began, waiting: document.querySelector('score-panel')!.hasAttribute('waiting') }
+  })
+  assert.deepEqual([waited.result, waited.waiting], [{ status: 'waiting', reason: 'sending' }, false])
+  assert.ok(waited.ms > 700 && waited.ms < 1_100, `${waited.ms} ms`)
+  await has(entry, 'Sending your score…')
+  assert.ok(await panel.isVisible())
+  await has(rows, '900') // and it catches up
+  await has(entry, "You're #1 today")
+})
+
+test('a panel that is already on screen never disappears', async (t) => {
+  const { page, known, serverIs, entry } = await setup(t, { body: `<score-panel>${OWN}</score-panel>` })
+  await known()
+  await serverIs({ delay: 200 })
+  const stop = await record(page)
+  await page.evaluate(() => (window as any).play({ points: 900 }))
+  await has(entry, "You're #1 today. New best!")
+  const frames = await stop()
+  assert.ok(frames.length > 5, `${frames.length} frames`)
+  assert.ok(frames.every(({ own }) => own))
+})
+
+test('a panel that is only put on the page when the round ends opens complete too', async (t) => {
+  const { page, known, serverIs } = await setup(t, { body: '<main></main>', css: LOOK })
+  await known()
+  for (const [delay, points] of [[150, 900], [0, 950]] as const) {
+    await serverIs({ delay })
+    await page.evaluate(() => document.querySelector('main')!.replaceChildren())
+    const stop = await record(page)
+    await page.evaluate(async ([OWN, points, delay]) => {
+      const main = document.querySelector('main')!
+      const finished = (window as any).play({ points })
+      if (!delay) await finished // as frameworks do: before the scores are in, or some time after
+      main.innerHTML = `<score-panel>${OWN}</score-panel>`
+    }, [OWN, points, delay] as const)
+    await page.waitForTimeout(600)
+    const frames = (await stop()).filter(({ visible }) => visible)
+    assert.ok(frames.length > 5, `${frames.length} frames`)
+    assert.deepEqual([...new Set(frames.map(({ says, rows }) => `${says} ${rows}`))], [`You're #1 today. New best! 1Ann you${points}`])
+  }
+})
+
+test('the game’s own content is there even without any scores', async (t) => {
+  const { page, open } = await setup(t, { script: '' })
+  await open()
+  assert.ok(await page.locator('#again').isVisible())
+})
+
+// Layout
+
+const place = (page: Page) => page.evaluate(() => {
+  const panel = document.querySelector('score-panel')!
+  const at = (element: Element) => {
+    const { left, top, width, height } = element.getBoundingClientRect()
+    return { left: Math.round(left), top: Math.round(top), width: Math.round(width), height: Math.round(height) }
+  }
+  return {
+    panel: at(panel), own: at(panel.shadowRoot!.querySelector('[part=content]')!), scores: at(panel.shadowRoot!.querySelector('[part=scores]')!),
+    overflows: document.documentElement.scrollWidth > innerWidth || panel.scrollWidth > panel.clientWidth
+  }
+})
+
+test('side by side when the panel is wide enough, stacked when it isn’t, whatever the screen', async (t) => {
+  const { page, play, panel } = await setup(t, { body: `<div id="room"><score-panel>${OWN}</score-panel></div>`, viewport: { width: 1000, height: 900 } })
+  await play({ points: 500 })
+  const width = (px: number) => page.evaluate((px) => { document.getElementById('room')!.style.width = `${px}px` }, px)
+  for (const [px, side] of [[900, true], [560, true], [559, false], [300, false]] as const) {
+    await width(px)
+    const { panel: whole, own, scores, overflows } = await place(page)
+    assert.equal(whole.width, px)
+    assert.equal(scores.left > own.left + own.width, side, `${px}px`)
+    assert.equal(scores.top >= own.top + own.height, !side, `${px}px`)
+    assert.equal(overflows, false, `${px}px`)
+  }
+  await panel.evaluate((element) => element.setAttribute('layout', 'side'))
+  assert.ok((await place(page)).scores.left > 100)
+  await width(900)
+  await panel.evaluate((element) => element.setAttribute('layout', 'stack'))
+  assert.equal((await place(page)).scores.left, 0)
+})
+
+test('a dialog that is as big as its content has a sensible width on every screen', async (t) => {
+  for (const [viewport, least, most] of [[1280, 700, 800], [700, 640, 700], [390, 340, 390], [320, 280, 320]] as const) {
+    const { page, play, open } = await setup(t, { viewport: { width: viewport, height: 800 } })
+    await play({ points: 500 })
+    await open()
+    const { panel, overflows } = await place(page)
+    assert.ok(panel.width + 40 >= least && panel.width + 40 <= most, `${panel.width} on ${viewport}`)
+    assert.equal(overflows, false, `${viewport}`)
+  }
+})
+
+test('it is as tall from the start as with the name form open, so nothing moves when that closes', async (t) => {
+  for (const viewport of [{ width: 900, height: 900 }, { width: 390, height: 1100 }]) {
+    const { page, play, open, name, button, board, entry, known, close } = await setup(t, { viewport })
+    // The board takes up whatever the form doesn't need, rather than leaving a hole.
+    const hole = async () => {
+      const { panel: { top, height } } = await place(page)
+      return top + height - await board.locator('.box').evaluate((box) => box.getBoundingClientRect().bottom)
+    }
+    await play({ points: 500 })
+    await open()
+    await page.waitForTimeout(300)
+    assert.ok(Math.abs(await hole()) <= 1, `${await hole()}`)
+    let stop = await record(page)
+    await name('Ann')
+    await has(entry, "You're #1 today")
+    await page.waitForTimeout(400)
+    let frames = await stop()
+    assert.equal(sizes(frames).length, 1, String(sizes(frames)))
+    assert.equal(new Set(frames.map(({ own_top }) => own_top)).size, 1)
+    assert.ok(Math.abs(await hole()) <= 1, `${await hole()}`)
+    await close()
+
+    await known()
+    await open()
+    await page.waitForTimeout(100)
+    stop = await record(page)
+    await button('Change name').click()
+    await page.waitForTimeout(300)
+    await button('Remove my scores').click()
+    await page.waitForTimeout(300)
+    await button('Keep them').click()
+    await page.waitForTimeout(300)
+    frames = await stop()
+    assert.equal(sizes(frames).length, 1, String(sizes(frames)))
+  }
+})
+
+test('on a short, wide screen the scores scroll and the game’s own content stays in view', async (t) => {
+  const { page, play, open } = await setup(t, { viewport: { width: 800, height: 300 } })
+  await play({ points: 500 })
+  await open()
+  const again = page.locator('#again')
+  const inView = () => again.evaluate((element) => {
+    const { top, bottom } = element.getBoundingClientRect()
+    return top >= 0 && bottom <= innerHeight
+  })
+  assert.ok(await inView())
+  const scrolled = await page.evaluate(() => {
+    const dialog = document.querySelector('dialog')!
+    dialog.scrollTop = 10_000
+    return dialog.scrollTop
+  })
+  assert.ok(scrolled > 50)
+  assert.ok(await inView())
+  assert.ok(await page.locator('score-panel').locator('score-board').locator('tfoot tr').last().evaluate((row) => row.getBoundingClientRect().bottom <= innerHeight))
+})
+
+test('no-scores shows only the game’s own content, at its own size', async (t) => {
+  const { page, play, open, panel, entry, board } = await setup(t)
+  await play({ points: 500 })
+  await panel.evaluate((element) => element.setAttribute('no-scores', ''))
+  await open()
+  assert.ok(await page.locator('#again').isVisible())
+  assert.ok(await entry.isHidden() && await board.isHidden())
+  const { panel: size } = await place(page)
+  assert.ok(size.width > 100 && size.width < 260 && size.height < 120, JSON.stringify(size))
+  await panel.evaluate((element) => element.removeAttribute('no-scores'))
+  assert.ok(await entry.isVisible() && await board.isVisible())
+})
+
+// Focus and keys
+
+test('autofocus gets the keyboard when the panel appears and whenever the scores are done with it', async (t) => {
+  // Not in a dialog, where the browser does nothing by itself.
+  const { page, play, input, button, board, name, entry, focused } = await setup(t, { body: `<div id="room" hidden><score-panel>${OWN}</score-panel></div>` })
+  await play({ points: 500 })
+  await page.evaluate(() => { document.getElementById('room')!.hidden = false })
+  await page.waitForTimeout(50)
+  assert.equal(await focused(), 'again')
+
+  await input.click()
+  assert.equal(await focused(), 'name')
+  await page.keyboard.press('Escape')
+  assert.equal(await focused(), 'again')
+  await name('Ann')
+  await page.waitForTimeout(50)
+  assert.equal(await focused(), 'again')
+  await board.getByRole('button', { name: 'Week' }).click()
+  assert.equal(await focused(), 'again')
+  await button('Change name').click()
+  assert.equal(await focused(), 'name')
+  await button('Remove my scores').click()
+  await button('Remove').click()
+  await has(entry, 'Your scores are removed.')
+  assert.equal(await focused(), 'again')
+})
+
+test('it never takes the keyboard uninvited', async (t) => {
+  const { page, play, input, focused } = await setup(t, {
+    body: `<button id="other">Other</button><div id="room" hidden><score-panel><button id="again">Play again</button></score-panel></div><div style="height: 2000px"></div>`
+  })
+  await page.locator('#other').focus()
+  await play({ points: 500 })
+  await page.evaluate(() => { document.getElementById('room')!.hidden = false })
+  await page.waitForTimeout(50)
+  assert.equal(await focused(), 'other') // nothing has autofocus
+
+  await page.locator('#again').evaluate((element) => element.setAttribute('autofocus', ''))
+  await input.click()
+  await play({ points: 700 }) // someone is typing
+  assert.equal(await focused(), 'name')
+  await page.locator('#other').focus()
+  await page.evaluate(() => scrollTo(0, 5_000)) // out of view and back again is not appearing
+  await page.waitForTimeout(100)
+  await page.evaluate(() => scrollTo(0, 0))
+  await page.waitForTimeout(100)
+  assert.equal(await focused(), 'other')
+})
+
+test('Enter still means “Play again”: once, and only after the name is saved', async (t) => {
+  const { page, play, open, input, entry, focused } = await setup(t)
+  await page.evaluate(() => {
+    ;(window as any).rounds = 0
+    document.querySelector('#again')!.addEventListener('click', () => {
+      ;(window as any).rounds++
+      document.querySelector('dialog')!.close()
+    })
+  })
+  const rounds = () => page.evaluate(() => (window as any).rounds)
+  await play({ points: 500 })
+  await open()
+  await input.fill('Ann')
+  await page.keyboard.down('Enter')
+  await has(entry, "You're #1 today")
+  await page.keyboard.down('Enter') // held
+  await page.keyboard.up('Enter')
+  await page.waitForTimeout(100)
+  assert.deepEqual([await rounds(), await focused()], [0, 'again'])
+  await page.keyboard.press('Enter')
+  assert.equal(await rounds(), 1)
+  assert.equal(await page.evaluate(() => document.querySelector('dialog')!.open), false)
+})
+
+test('keys and taps on the game’s own content reach the game; those on the scores don’t', async (t) => {
+  const { page, play, open, board, entry } = await setup(t)
+  await play({ points: 500 })
+  await open()
+  await listen(page)
+  await page.locator('#total').click()
+  await page.locator('#again').press('x')
+  const reached = await heard(page)
+  for (const event of ['pointerdown ', 'click ', 'keydown x', 'keyup x']) assert.ok(reached.includes(event), event)
+  await board.locator('.head').click()
+  await entry.getByText('Nice run!').click()
+  const gap = await page.evaluate(() => {
+    const scores = document.querySelector('score-panel')!.shadowRoot!
+    const above = scores.querySelector('score-entry')!.getBoundingClientRect()
+    const below = scores.querySelector('score-board')!.getBoundingClientRect()
+    return { x: above.left + 20, y: (above.bottom + below.top) / 2 }
+  })
+  await page.mouse.click(gap.x, gap.y)
+  assert.deepEqual(await heard(page), [])
+})
+
+test('Escape closes the dialog, except in the name box', async (t) => {
+  const { page, play, open, input } = await setup(t)
+  const isOpen = () => page.evaluate(() => document.querySelector('dialog')!.open)
+  await play({ points: 500 })
+  await open()
+  await input.click()
+  await page.keyboard.press('Escape')
+  assert.equal(await isOpen(), true)
+  await page.keyboard.press('Escape')
+  assert.equal(await isOpen(), false)
+})
+
+// Settings
+
+test('its settings reach the board inside, which opens on the board just played', async (t) => {
+  const { play, open, panel, board } = await setup(t)
+  const caption = () => board.locator('caption').textContent()
+  await play({ time: 5_000 })
+  await open()
+  assert.equal(await caption(), 'Fastest lap, Today')
+  assert.equal(await board.locator('tfoot tr').count(), 6) // five rows, and one for the player's own
+  await panel.evaluate((element) => {
+    for (const [name, value] of Object.entries({ board: 'count', period: 'all', rows: '3' })) element.setAttribute(name, value)
+  })
+  assert.equal(await caption(), 'Rounds, All time')
+  assert.equal(await board.locator('tfoot tr').count(), 4)
+})
+
+test('variables and parts restyle everything inside it', async (t) => {
+  const { play, open, input, board, known, close } = await setup(t, {
+    css: `${LOOK} score-panel { --score-accent: rgb(1, 2, 3) }
+      score-panel::part(content) { padding: 7px } score-panel::part(scores) { padding: 9px }
+      score-panel::part(input) { letter-spacing: 3px } score-panel::part(value) { letter-spacing: 4px } score-panel::part(box) { border-width: 5px }`
+  })
+  await play({ points: 500 })
+  await open()
+  const style = (locator: typeof input, name: string) => locator.evaluate((element, name) => getComputedStyle(element).getPropertyValue(name), name)
+  assert.equal(await style(input, 'letter-spacing'), '3px')
+  assert.equal(await style(board.locator('.box'), 'border-top-width'), '5px')
+  assert.equal(await style(board.getByRole('button', { name: 'Today' }), 'background-color'), 'rgb(1, 2, 3)')
+  await close()
+  await known()
+  await open()
+  assert.equal(await style(board.locator('tbody td').last(), 'letter-spacing'), '4px')
+})
+
+test('a panel that is made, moved and removed by a framework keeps working', async (t) => {
+  const { page, play, entry, input } = await setup(t, { body: '<div id="a"></div><div id="b"></div>', css: LOOK })
+  await page.evaluate(() => {
+    const panel = document.createElement('score-panel') as any
+    panel.scores = (window as any).scores
+    panel.innerHTML = '<button id="again">Play again</button>'
+    document.getElementById('a')!.append(panel)
+  })
+  await play({ points: 500 })
+  await input.fill('An')
+  await page.evaluate(() => document.getElementById('b')!.append(document.querySelector('score-panel')!))
+  assert.equal(await input.inputValue(), 'An')
+  await input.fill('Ann')
+  await input.press('Enter')
+  await has(entry, "You're #1 today")
+  await page.evaluate(() => document.querySelector('score-panel')!.remove())
+  const began = Date.now()
+  assert.equal((await play({ points: 900 })).status, 'saved') // nothing left to wait for
+  assert.ok(Date.now() - began < 500)
+})

@@ -1,10 +1,10 @@
 // "all: initial" on the wrapper stops anything inherited from the page, except being hidden. Sizes are in
 // px, or in em of the wrapper's own size, because some games set a page font of only a couple of pixels.
 export const css = `
-:host { display: block }
+:host { display: flex; flex-direction: column }
 :host([hidden]), [hidden] { display: none !important }
 .box {
-  all: initial; visibility: inherit; display: block; box-sizing: border-box; padding: var(--score-gap, 12px);
+  all: initial; visibility: inherit; display: block; flex: 1 0 auto; box-sizing: border-box; padding: var(--score-gap, 12px);
   font: 400 var(--score-size, 16px)/1.4 var(--score-font, system-ui, sans-serif);
   color: var(--score-text, #1c1c1f); background: var(--score-surface, #fff);
   border: 1px solid var(--score-line, #d8d8df); border-radius: var(--score-radius, 8px);
@@ -24,7 +24,7 @@ export const css = `
 .head { justify-content: space-between; margin-bottom: calc(var(--score-gap, 12px) / 2) }
 .title { font-weight: 700 }
 .tabs { display: flex; flex-wrap: wrap }
-.which { font-weight: 700 }
+.which { font-weight: 700; margin-left: -.5em }
 p { margin: 0 }
 form, .links, .sure { margin-top: calc(var(--score-gap, 12px) / 2) }
 form > * + *, .sure > * + * { margin-top: calc(var(--score-gap, 12px) / 2) }
@@ -44,7 +44,12 @@ input {
 .link { padding: .3em 0; text-decoration: underline }
 .links, .line { column-gap: 1em }
 .tab { transition: color .12s, background-color .12s }
+.which .tab { color: var(--score-muted, #5b5b66) }
 .tab[aria-pressed=true] { color: var(--score-on-accent, #fff); background: var(--score-accent, #1a56c4) }
+.which .tab[aria-pressed=true] {
+  color: var(--score-text, #1c1c1f); background: none;
+  text-decoration: underline var(--score-accent, #1a56c4); text-decoration-thickness: .15em; text-underline-offset: .35em;
+}
 /* Phones zoom the whole page when a box with smaller letters is tapped. */
 @media (pointer: coarse) { input { font-size: max(16px, 1em) } }
 button:focus-visible, input:focus-visible { outline: 2px solid var(--score-text, #1c1c1f); outline-offset: 2px }
