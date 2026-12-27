@@ -9,4 +9,4 @@ export function tidyName(input: unknown): string | null {
 // The same for two spellings of one name.
 export const foldName = (name: string) => name.trim().replace(/ +/g, ' ').toLowerCase()
 
-export const tagOf = (id: string) => id.slice(-3).toUpperCase()
+export const tagOf = (id: string | number) => String(id).slice(-3).toUpperCase()

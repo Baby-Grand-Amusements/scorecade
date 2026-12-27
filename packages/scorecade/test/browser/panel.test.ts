@@ -245,6 +245,32 @@ test('a dialog that is as big as its content has a sensible width on every scree
   }
 })
 
+// The usual ways to put something in the middle of the screen, all of which ask the panel how wide it would like to be.
+const CENTRED = {
+  'a flex row': ['.over { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center }', 'PANEL'],
+  'a flex column': ['.over { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center }', 'PANEL'],
+  'a grid': ['.over { position: fixed; inset: 0; display: grid; place-items: center }', 'PANEL'],
+  'a transform': ['.over { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%) }', 'PANEL'],
+  'a padded card': ['.over { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center } .card { padding: 20px }', '<div class="card">PANEL</div>'],
+  'a flex dialog': ['.over { display: contents } dialog[open] { display: flex; flex-direction: column; align-items: center }', '<dialog open>PANEL</dialog>']
+} as const
+
+test('it stays on the screen however a game centres it, and is as wide as it likes when there is room', async (t) => {
+  for (const [way, [css, body]] of Object.entries(CENTRED))
+    for (const width of [320, 390, 1200]) {
+      const { page, play } = await setup(t, {
+        body: `<div class="over">${body.replace('PANEL', `<score-panel>${OWN}</score-panel>`)}</div>`, css: `body { margin: 0 } ${css}`, viewport: { width, height: 800 }
+      })
+      await play({ points: 500 })
+      const { panel, own, scores, overflows } = await place(page)
+      const says = `${way} at ${width}: ${JSON.stringify(panel)}`
+      assert.ok(panel.left >= 0 && panel.left + panel.width <= width, says)
+      assert.ok(width === 1200 ? panel.width === 720 : panel.width >= width - 100, says)
+      assert.equal(scores.left > own.left, width === 1200, says)
+      assert.equal(overflows, false, says)
+    }
+})
+
 test('it is as tall from the start as with the name form open, so nothing moves when that closes', async (t) => {
   for (const viewport of [{ width: 900, height: 900 }, { width: 390, height: 1100 }]) {
     const { page, play, open, name, button, board, entry, known, close } = await setup(t, { viewport })
@@ -315,7 +341,37 @@ test('no-scores shows only the game’s own content, at its own size', async (t)
   assert.ok(await entry.isVisible() && await board.isVisible())
 })
 
+test('a no-scores panel is never held back, because there is nothing to wait for', async (t) => {
+  const { page, known, serverIs, asked } = await setup(t, { body: '<main></main>', css: LOOK })
+  await known()
+  await serverIs({ delay: 300 })
+  await page.evaluate(() => (window as any).play({ points: 900 }))
+  const before = await asked('top')
+  const waited = await page.evaluate(async (OWN) => {
+    document.querySelector('main')!.innerHTML = `<score-panel no-scores>${OWN}</score-panel>`
+    await new Promise(requestAnimationFrame)
+    return document.querySelector('score-panel')!.hasAttribute('waiting')
+  }, OWN)
+  assert.equal(waited, false)
+  await page.waitForTimeout(100)
+  assert.equal(await asked('top'), before)
+})
+
 // Focus and keys
+
+test('with more than one autofocus, the one that can be seen gets the keyboard', async (t) => {
+  const two = '<button id="resume" autofocus hidden>Resume</button>' + OWN
+  for (const body of [`<dialog><score-panel>${two}</score-panel></dialog>`, `<dialog><score-panel>${OWN}<button id="resume" autofocus hidden>Resume</button></score-panel></dialog>`]) {
+    const { page, play, open, name, focused } = await setup(t, { body })
+    await play({ points: 500 })
+    await open()
+    await page.waitForTimeout(50)
+    assert.equal(await focused(), 'again')
+    await name('Ann')
+    await page.waitForTimeout(50)
+    assert.equal(await focused(), 'again')
+  }
+})
 
 test('autofocus gets the keyboard when the panel appears and whenever the scores are done with it', async (t) => {
   // Not in a dialog, where the browser does nothing by itself.

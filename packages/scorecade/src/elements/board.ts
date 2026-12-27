@@ -1,4 +1,5 @@
-import { type Scores, inside } from '../client.ts'
+import { hasNo, warn } from '../boards.ts'
+import { type Scores, inside, limitOf } from '../client.ts'
 import { PERIODS } from '../rules.ts'
 import { fill } from '../text.ts'
 import type { BoardView, Period } from '../types.ts'
@@ -120,14 +121,13 @@ export class ScoreBoard extends ScoresElement {
   }
   get #options() {
     const period = this.getAttribute('period') as Period
-    const limit = Math.min(50, Math.max(1, parseInt(this.getAttribute('rows')!, 10) || 10))
-    return { period: PERIODS.includes(period) ? period : 'today' as const, limit }
+    return { period: PERIODS.includes(period) ? period : 'today' as const, limit: limitOf(this.getAttribute('rows')) }
   }
 
   #check() {
     const id = this.getAttribute('board')
     if (id !== null && !(id in this.#scores.boards))
-      console.warn(`Scorecade: <score-board> can't find a board called "${id}". This game has: ${Object.keys(this.#scores.boards).join(', ')}.`)
+      warn(`<score-board>: this game ${hasNo('board', id, this.#scores.boards)}`)
   }
 
   // Turns to a board the newest run counted for, unless it is on one already.
@@ -243,7 +243,7 @@ export class ScoreBoard extends ScoresElement {
 
   // The old rows fade out over the new ones as those fade in.
   #replace(lines: Line[], message: string[]) {
-    const old = h('div', { class: 'ghost', 'aria-hidden': 'true' },
+    const old = h('div', { class: 'rows ghost', 'aria-hidden': 'true' },
       this.#message.cloneNode(true), h('table', {}, h('tfoot', {}, ...this.#body.children)))
     const { you } = inside(this.#scores).text
     this.#body.replaceChildren(

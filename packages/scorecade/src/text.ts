@@ -1,4 +1,4 @@
-import { isObject, mistake } from './boards.ts'
+import { hasNo, isObject, mistake } from './boards.ts'
 
 /** Every word the components show. Change any of it with the `text` option. Keep the gaps, such as `{score}`. */
 export const TEXT = {
@@ -54,7 +54,7 @@ export function readText(input: unknown): Text {
   if (input === undefined) return TEXT
   if (!isObject(input)) throw mistake(`text needs to be a list of wordings, such as { empty: 'No scores yet' }.`)
   for (const [key, value] of Object.entries(input)) {
-    if (!Object.hasOwn(TEXT, key)) throw mistake(`text has no wording called "${key}". It can have: ${Object.keys(TEXT).join(', ')}.`)
+    if (!Object.hasOwn(TEXT, key)) throw mistake(`text ${hasNo('wording', key, TEXT)}`)
     if (typeof value !== 'string') throw mistake(`text "${key}" needs to be a string.`)
   }
   return { ...TEXT, ...input }

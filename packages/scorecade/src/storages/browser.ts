@@ -49,6 +49,9 @@ export function browserStorage({ device, prefix, now }: { device: Device; prefix
     async save({ game, run, player, scores, boards }) {
       const at = now()
       const keys = periodKeys(at, true)
+      // A run may have waited for days, so it only counts where it was played.
+      const played = Math.min(run.at || at, at)
+      const playedIn = periodKeys(played, true)
       const ranks: Record<string, Ranks> = {}
       device.set(NAMES, { ...readNames(), [player.id]: player.name })
       for (const [id, value] of Object.entries(scores)) {
@@ -58,9 +61,11 @@ export function browserStorage({ device, prefix, now }: { device: Device; prefix
         const own: Ranks = {}
         for (const period of PERIODS) {
           const rows = saved[keys[period]] ?? []
+          next[keys[period]] = rows
+          if (playedIn[period] !== keys[period]) continue
           const before = rows.find(([owner]) => owner === player.id)
           const better = !before || sortValue(board, value) < sortValue(board, before[1])
-          const row: Best = better ? [player.id, value, Math.min(run.at, at)] : before
+          const row: Best = better ? [player.id, value, played] : before
           const all = [...rows.filter((entry) => entry !== before), row].sort(order(board))
           own[period] = all.indexOf(row) + 1
           if (period === 'all') own.newBest = better

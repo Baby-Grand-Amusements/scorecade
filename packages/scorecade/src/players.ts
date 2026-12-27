@@ -35,6 +35,8 @@ export function createPlayers(device: Device, name: string) {
     const saved = device.get(name) as { list?: unknown; active?: unknown } | null
     const all: unknown[] = Array.isArray(saved?.list) ? saved.list : []
     const list = all.filter((player): player is SavedPlayer => validKey((player as SavedPlayer | null)?.key))
+    // Damaged, so a name is asked for again.
+    for (const player of list) if (typeof player.id !== 'string' || typeof player.handle !== 'string') player.id = player.handle = null
     const active = list.indexOf(all[saved?.active as number] as SavedPlayer)
     return { list, active: list[active] ?? null }
   }
