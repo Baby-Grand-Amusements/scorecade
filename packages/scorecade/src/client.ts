@@ -70,6 +70,9 @@ interface Inside {
   onDevice: boolean
   canForget: boolean
   views: Set<View>
+  /** The boards in the newest run. A new list for each run. */
+  readonly played: string[]
+  /** Resolves once a board that is being watched shows its newest answer. */
   settled(board: string, options: TopOptions): Promise<void>
 }
 const insides = new WeakMap<Scores, Inside>()
@@ -272,6 +275,7 @@ export function createClient({ game, boards, storage: given, savedAs, text }: Re
 
   // Starting and finishing
 
+  let lastPlayed: string[] = []
   const newBests = new Map<string, Set<string>>() // for storages that don't say
 
   function start(): Run {
@@ -294,9 +298,8 @@ export function createClient({ game, boards, storage: given, savedAs, text }: Re
     watching.forEach((view) => view.finishing())
     let timer: ReturnType<typeof setTimeout> | undefined
     const ready = async () => {
-      const played: string[] = []
-      result = await finish(run, ticket, values, played)
-      if (newest === run) await Promise.all(watching.map((view) => view.ready(played)))
+      result = await finish(run, ticket, values)
+      if (newest === run) await Promise.all(watching.map((view) => view.ready(lastPlayed)))
     }
     const late = new Promise<void>((resolve) => { timer = setTimeout(resolve, READY_MS) })
     try {
@@ -309,7 +312,7 @@ export function createClient({ game, boards, storage: given, savedAs, text }: Re
     return result
   }
 
-  async function finish(run: Run, asked: ReturnType<typeof ask<'start'>> | null, values: unknown, played: string[]): Promise<RunResult> {
+  async function finish(run: Run, asked: ReturnType<typeof ask<'start'>> | null, values: unknown): Promise<RunResult> {
     current = null
     const answer = (result: RunResult) => {
       if (newest === run) show(result)
@@ -319,7 +322,7 @@ export function createClient({ game, boards, storage: given, savedAs, text }: Re
     const bests = new Set(real.filter(([board, value]) => keepBest(board, value)).map(([board]) => board.id))
     const worthy = real.filter(([{ min }, value]) => min === null || value >= min)
     if (worthy.length === 0) return answer({ status: 'kept', reason: real.length > 0 ? 'below-min' : 'no-score' })
-    played.push(...worthy.map(([board]) => board.id))
+    lastPlayed = worthy.map(([board]) => board.id)
 
     answer({ status: 'waiting', reason: 'sending' })
     const ticket = asked ? await asked : null
@@ -565,6 +568,7 @@ export function createClient({ game, boards, storage: given, savedAs, text }: Re
     onDevice: storage.onDevice === true,
     canForget: Boolean(storage.forget),
     views,
+    get played() { return lastPlayed },
     settled: (id, options) => pollers.get(watchName(id, options))?.settled() ?? Promise.resolve()
   })
 
