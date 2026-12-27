@@ -25,11 +25,13 @@ async function setup(t: TestContext, options: Partial<Parameters<typeof openPage
       while (at?.shadowRoot?.activeElement) at = at.shadowRoot.activeElement
       return at?.id || at?.textContent || at?.tagName
     }),
-    // Plays a round before the test begins, so that there is a player and a score.
+    // Plays a round before the test begins, so that there is a player and a score. Then waits until the page has
+    // been painted, because a panel that nobody has seen yet is held back, and a slow computer may take a while.
     async known() {
       await context.play({ points: 500 })
       await page.evaluate(() => (window as any).scores.setName('Ann'))
       await page.waitForFunction(() => (window as any).scores.latest.status === 'saved')
+      await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
     }
   }
 }
@@ -172,7 +174,7 @@ test('a panel that is already on screen never disappears', async (t) => {
   await has(entry, "You're #1 today. New best!")
   const frames = await stop()
   assert.ok(frames.length > 5, `${frames.length} frames`)
-  assert.ok(frames.every(({ own }) => own))
+  assert.ok(frames.every(({ own }) => own), frames.map(({ own }) => (own ? 'shown' : 'hidden')).join())
 })
 
 test('a panel that is only put on the page when the round ends opens complete too', async (t) => {
