@@ -58,6 +58,19 @@ test('a new day empties Today, a new week empties Week, and nothing old is left 
   assert.deepEqual(saved.sort(), ['all', 'd:2027-01-05', 'w:2027-01-04'])
 })
 
+test('a run from an earlier day, such as one that waited for a name, only counts for the days it was played on', async () => {
+  const { clock, save, top } = setup()
+  const now = clock.now // a Wednesday
+  await save('Bob', 100)
+  assert.deepEqual(await save('Ann', 900, 'score', now - 24 * HOUR), { week: 1, all: 1, newBest: true })
+  assert.deepEqual([await top('today'), await top('week'), await top('all')], [['Bob 100'], ['Ann 900', 'Bob 100'], ['Ann 900', 'Bob 100']])
+  assert.deepEqual(await save('Cat', 800, 'score', now - 24 * 24 * HOUR), { all: 2, newBest: true })
+  assert.deepEqual([await top('today'), await top('week'), await top('all')], [['Bob 100'], ['Ann 900', 'Bob 100'], ['Ann 900', 'Cat 800', 'Bob 100']])
+  // The device's clock was ahead when it was played, or it was never written down.
+  assert.equal((await save('Dee', 50, 'score', now + 48 * HOUR)).today, 2)
+  assert.equal((await save('Eve', 40, 'score', undefined as never)).today, 3)
+})
+
 test('a board keeps its best 100 players', async () => {
   const { real, save, top } = setup()
   for (let i = 1; i <= 120; i++) await save(`P${i}`, i)

@@ -284,6 +284,26 @@ test('tags may be on the page long before createScores, and say so if it never c
   await has(board, 'No scores yet')
 })
 
+test('a tag for a game that never comes says which one it is looking for', async (t) => {
+  const { page, said } = await setup(t, { body: '<score-board game="dmeo"></score-board>', expected: /Scorecade: <score-/ })
+  await page.waitForTimeout(3_300)
+  assert.deepEqual(said, ['Scorecade: <score-board> is empty until createScores is called for "dmeo".'])
+})
+
+test('long stage names share a narrow board with the players’ names', async (t) => {
+  const { page, play, board } = await setup(t, {
+    body: '<score-board></score-board>', viewport: { width: 320, height: 700 }, options: `boards: { level: { name: 'Furthest level', format: 'stage', labels: ['Beach', 'The Abyssal Trench of Despair'] } }`,
+  })
+  await play({ level: 1 })
+  await page.evaluate(() => (window as any).scores.setName('Christopher Robi'))
+  await has(board, 'Christopher')
+  const { row, widths } = await board.locator('tbody tr').evaluate((row) => ({
+    row: row.getBoundingClientRect().height, widths: [...(row as HTMLTableRowElement).cells].map((cell) => cell.getBoundingClientRect().width)
+  }))
+  assert.ok(row < 90, `${row} high`)
+  assert.ok(widths[1]! > 80 && widths[2]! > 80, String(widths))
+})
+
 test('with two games on a page each tag follows its own, by name or by object', async (t) => {
   const { page } = await setup(t, {
     body: '<score-board game="two" id="named"></score-board><score-board id="given"></score-board>',

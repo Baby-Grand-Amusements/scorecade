@@ -4,20 +4,21 @@ import { h, keepInside, ScoresElement } from './dom.ts'
 import type { ScoreEntry } from './entry.ts'
 
 // It sizes itself by its own width, because games put it in dialogs. A box that does that has no width of
-// its own to give a dialog that is as big as its content, so it says what it would like instead.
+// its own to give a dialog that is as big as its content, so it says what it would like instead. Most boxes
+// that centre something won't go below that, so it can't be more than the screen has room for.
 const css = `
-:host { display: block; container: score-panel / inline-size; contain-intrinsic-inline-size: 720px }
-@supports not (contain-intrinsic-inline-size: 1px) { :host { width: 720px; max-width: 100% } }
+:host { display: block; container: score-panel / inline-size; contain-intrinsic-inline-size: min(720px, 100vw - 48px); min-width: 0; max-width: 100% }
+@supports not (contain-intrinsic-inline-size: 1px) { :host { width: min(720px, 100vw - 48px) } }
 :host([hidden]) { display: none !important }
 :host([waiting]) { visibility: hidden }
 .panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: calc(var(--score-gap, 12px) * 1.5) }
+/* Stays in view while the scores scroll beside it. Stacked, it has nowhere to go. */
+.own { position: sticky; top: 0; align-self: start }
 .scores { display: flex; flex-direction: column; gap: var(--score-gap, 12px) }
 score-board { flex: 1 }
 :host([layout=side]) .both { grid-template-columns: repeat(2, minmax(0, 1fr)) }
-:host([layout=side]) .both .own { position: sticky; top: 0; align-self: start }
 @container score-panel (min-width: 560px) {
   :host(:not([layout=stack])) .both { grid-template-columns: repeat(2, minmax(0, 1fr)) }
-  :host(:not([layout=stack])) .both .own { position: sticky; top: 0; align-self: start }
 }
 :host([no-scores]) { container-type: normal; width: auto }
 :host([no-scores]) .panel { display: block }
@@ -73,7 +74,7 @@ export class ScorePanel extends ScoresElement {
     const { views, finishing } = inside(scores)
     views.add(this.#view)
     this.#size.observe(this.#board.list)
-    if (!finishing && !scores.latest) return
+    if ((!finishing && !scores.latest) || this.hasAttribute('no-scores')) return
     // Put on the page for a run that has just ended, so it is held back until it is complete as well.
     this.#view.finishing()
     if (!finishing) soon(this.#view.ready([])).then(() => this.#view.finished())
@@ -121,6 +122,10 @@ export class ScorePanel extends ScoresElement {
     const free = !activeElement || activeElement.contains(this)
     const inside = activeElement && this.contains(activeElement)
     if (appearing ? inside : !free) return
-    this.querySelector<HTMLElement>('[autofocus]')?.focus({ preventScroll: true })
+    // The first that can take it: one dialog may be the pause screen too, with that part hidden now.
+    for (const element of this.querySelectorAll<HTMLElement>('[autofocus]')) {
+      element.focus({ preventScroll: true })
+      if (element.matches(':focus-within')) return
+    }
   }
 }

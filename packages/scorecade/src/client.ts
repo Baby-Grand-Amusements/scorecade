@@ -1,4 +1,4 @@
-import { ID, isObject, mistake, readBoards } from './boards.ts'
+import { hasNo, ID, isObject, mistake, readBoards, warn } from './boards.ts'
 import { type Device, safeStorage } from './device.ts'
 import { codeOf } from './errors.ts'
 import { formatScore } from './format.ts'
@@ -44,7 +44,7 @@ export interface Scores extends EventTarget {
   /** The best score on this device. */
   best(board: string): number | null
   /** A score the way this board shows it. */
-  format(board: string, value: number): string
+  format(board: string, value: number | null): string
 
   setName(name: string): Promise<NameResult>
   /** Keeps the last run off the board, instead of choosing a name. */
@@ -99,6 +99,10 @@ interface WaitingRun {
 }
 type Answer<T> = { ok: true; value: T } | { ok: false; error: ReturnType<typeof codeOf> }
 
+const isRanked = (value: unknown) => isObject(value) && Number.isSafeInteger(value.rank) && Number.isSafeInteger(value.value)
+// Some servers number their players.
+const isRow = (row: unknown) => isObject(row) && ['string', 'number'].includes(typeof row.id) && Number.isSafeInteger(row.value)
+
 // Gives something time to finish, but never more than players would notice.
 export async function soon(work: Promise<unknown>) {
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -106,18 +110,21 @@ export async function soon(work: Promise<unknown>) {
   clearTimeout(timer)
 }
 
+export const limitOf = (limit: unknown) => Math.min(50, Math.max(1, Math.floor(Number(limit)) || 10))
+
 export function readOptions(options: unknown) {
   if (!isObject(options) || typeof options.game !== 'string')
     throw mistake(`createScores needs your game's id, such as { game: 'my-game', boards: { score: { name: 'High score' } } }.`)
   const { game, storage, savedAs } = options
   if (!ID.test(game)) throw mistake(`the game "${game}" needs a simpler id: lowercase letters, numbers and dashes.`)
   for (const option of Object.keys(options))
-    if (!OPTIONS.includes(option)) throw mistake(`createScores has no option called "${option}". It can have: ${OPTIONS.join(', ')}.`)
+    if (!OPTIONS.includes(option)) throw mistake(`createScores ${hasNo('option', option, OPTIONS)}`)
   if (storage !== undefined) {
-    const given = storage as Record<string, unknown> | null
-    if (typeof given?.save !== 'function' || typeof given.top !== 'function') throw mistake('storage needs two functions, save and top.')
-    for (const name of FUNCTIONS)
-      if (given[name] !== undefined && typeof given[name] !== 'function') throw mistake(`storage has ${name}, but it isn't a function.`)
+    // Only the first two have to be there.
+    FUNCTIONS.forEach((name, index) => {
+      const given = (storage as Record<string, unknown> | null)?.[name]
+      if (typeof given !== 'function' && (index < 2 || given !== undefined)) throw mistake(`storage.${name} needs to be a function.`)
+    })
   }
   if (savedAs !== undefined && (typeof savedAs !== 'string' || !savedAs)) throw mistake('savedAs needs to be a name, such as "my-games".')
   return {
@@ -173,13 +180,14 @@ export function createClient({ game, boards, storage: given, savedAs, text }: Re
         new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`no answer within ${limit / 1000} seconds`)), limit) })
       ])
       if (name === 'top' && !Array.isArray(value)) throw new TypeError('it needs to return a list of rows')
+      if (name === 'rank' && (value ?? null) !== null && !isRanked(value)) throw new TypeError('it needs to return { rank, value } or null')
       failing.delete(name)
       return { ok: true, value: value as never }
     } catch (error) {
       const code = codeOf(error)
       if (code === 'offline' && !failing.has(name)) {
         failing.add(name)
-        console.warn(`Scorecade: storage.${name} failed. The game carries on, and scores are kept on this device.`, error)
+        warn(`storage.${name} failed, so scores stay on this device for now.`, error)
       }
       return { ok: false, error: code }
     } finally {
@@ -355,12 +363,11 @@ export function createClient({ game, boards, storage: given, savedAs, text }: Re
   // The scores that mean something here. The rest are mistakes in the game, so they are pointed out.
   function realScores(values: unknown): [Board, number][] {
     const all = isObject(values) ? Object.entries(values) : []
-    const known = Object.keys(boards).join(', ')
-    if (all.length === 0) console.warn(`Scorecade: finish needs a score for at least one board, such as finish({ ${Object.keys(boards)[0]}: 100 }).`)
+    if (all.length === 0) warn(`finish needs at least one score, such as { ${Object.keys(boards)[0]}: 100 }.`)
     return all.flatMap(([id, value]): [Board, number][] => {
       const board = boardOf(id)
-      if (!board) console.warn(`Scorecade: there is no board called "${id}". This game has: ${known}.`)
-      else if (!Number.isSafeInteger(value)) console.warn(`Scorecade: the score ${JSON.stringify(value) ?? value} for "${id}" isn't a whole number, so it isn't counted.`)
+      if (!board) warn(`this game ${hasNo('board', id, boards)}`)
+      else if (!Number.isSafeInteger(value)) warn(`the score ${JSON.stringify(value) ?? value} for "${id}" isn't a whole number, so it isn't counted.`)
       else return [[board, value as number]]
       return []
     })
@@ -401,8 +408,8 @@ export function createClient({ game, boards, storage: given, savedAs, text }: Re
       const reason = answer.error === 'slow-down' ? 'slow-down' : answer.error === 'offline' ? 'offline' : 'refused'
       return { ok: false, reason }
     }
-    const { id = about.id, name: handle = name, joined = false } = answer.value ?? {}
-    players.describe(player.key, { id: String(id), handle: String(handle), joined })
+    const { id, name: handle, joined = false } = answer.value ?? {}
+    players.describe(player.key, { id: String(id ?? about.id), handle: String(handle ?? name), joined })
     playersChanged()
     sendFor(player.key)
     return { ok: true }
@@ -471,8 +478,6 @@ export function createClient({ game, boards, storage: given, savedAs, text }: Re
 
   // Boards
 
-  const limitOf = (limit: unknown) => Math.min(50, Math.max(1, Math.floor(Number(limit)) || 10))
-
   async function loadBoard(id: string, { period = 'today', limit }: TopOptions = {}, own = true): Promise<BoardView & { sure: boolean }> {
     const board = boardOf(id)
     if (!board) return { rows: [], me: null, offline: true, sure: false }
@@ -484,9 +489,13 @@ export function createClient({ game, boards, storage: given, savedAs, text }: Re
       player && storage.rank ? ask('rank', { game, board, period, player: asPlayer(player) }) : null
     ])
     if (!top.ok) return { rows: [], me: null, offline: true, sure: false }
-    const rows = top.value.filter((row) => isObject(row) && typeof row.id === 'string' && Number.isSafeInteger(row.value))
-      .slice(0, most)
-      .map(({ id, name, value }, index): BoardRow => ({ rank: index + 1, id, name: String(name ?? '?'), value, tag: tagOf(id) }))
+    const good = top.value.filter(isRow)
+    if (good.length < top.value.length && !failing.has('rows')) {
+      failing.add('rows')
+      warn('storage.top gave rows that can\'t be shown. Each needs an id, a name and a value, which is a whole number.')
+    }
+    const rows = good.slice(0, most)
+      .map(({ id, name, value }, index): BoardRow => ({ rank: index + 1, id: String(id), name: String(name ?? '?'), value, tag: tagOf(id) }))
     const row = rows.find((entry) => entry.id === player?.id) ?? (mine?.ok ? mine.value : null)
     return { rows, me: row ? { rank: row.rank, value: row.value } : null, offline: false, sure: !mine || mine.ok }
   }
@@ -557,22 +566,23 @@ export function createClient({ game, boards, storage: given, savedAs, text }: Re
 
   Object.assign(scores, {
     start, top, watch, best, setName, skip, newPlayer, switchPlayer, forgetPlayer,
-    format: (id: string, value: number) => (boardOf(id) ? formatScore(boardOf(id)!, value) : String(value))
+    format: (id: string, value: number | null) => formatScore(boardOf(id) ?? { format: 'points' }, value)
   })
-  const own: { [Key in 'game' | 'boards' | 'latest' | 'player' | 'players']: () => Scores[Key] } = {
-    game: () => game,
-    boards: () => boards,
-    latest: () => latest,
-    player() {
+  // Defined rather than assigned, so that they are read each time and can't be written.
+  const own: Pick<Scores, 'game' | 'boards' | 'latest' | 'player' | 'players'> = {
+    get game() { return game },
+    get boards() { return boards },
+    get latest() { return latest },
+    get player() {
       const player = players.active()
       return isNamed(player) ? { id: player.id, name: player.handle, tag: tagOf(player.id) } : null
     },
-    players() {
+    get players() {
       const { list, active } = players.read()
       return list.map((player) => ({ name: player.handle, active: player === active }))
     }
   }
-  for (const [name, get] of Object.entries(own)) Object.defineProperty(scores, name, { get, enumerable: true })
+  Object.defineProperties(scores, Object.getOwnPropertyDescriptors(own))
 
   insides.set(scores, {
     text,

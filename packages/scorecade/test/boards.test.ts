@@ -30,7 +30,7 @@ test('each mistake in a board says which board it is and what to do', () => {
     [{ score: 'High score' }, /"score".*name/],
     [{ score: {} }, /"score".*name/],
     [{ score: { name: '  ' } }, /"score".*name/],
-    [{ score: { name: 'x', format: 'money' } }, /"score".*"money".*points, time, cash, count or stage/],
+    [{ score: { name: 'x', format: 'money' } }, /"score".*"money".*points, time, cash, count, stage/],
     [{ score: { name: 'x', better: 'up' } }, /"score".*better.*'high' or 'low'/],
     [{ score: { name: 'x', min: 1.5 } }, /"score".*min.*whole number/],
     [{ score: { name: 'x', season: 0 } }, /"score".*season/],

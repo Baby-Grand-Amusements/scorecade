@@ -2,7 +2,8 @@ import type { Board } from './types.ts'
 
 const whole = (value: number) => value.toLocaleString('en-US')
 
-export function formatScore(board: Pick<Board, 'format' | 'unit' | 'labels'>, value: number): string {
+export function formatScore(board: Pick<Board, 'format' | 'unit' | 'labels'>, value: number | null): string {
+  if (value === null || !Number.isFinite(value)) return '–' // such as a best that isn't there yet
   switch (board.format) {
     case 'time': {
       // Whole tenths, cut off rather than rounded, so a time never looks better than it was.

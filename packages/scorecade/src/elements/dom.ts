@@ -1,3 +1,4 @@
+import { warn } from '../boards.ts'
 import type { Scores } from '../client.ts'
 import { whenCreated } from '../registry.ts'
 import { css } from './styles.ts'
@@ -116,10 +117,10 @@ export abstract class ScoresElement extends Base {
   #connect() {
     this.disconnectedCallback()
     if (this.#given) return this.#use(this.#given)
-    const cancel = whenCreated(this.getAttribute('game'), (scores) => this.#use(scores))
+    const game = this.getAttribute('game')
+    const cancel = whenCreated(game, (scores) => this.#use(scores))
     if (this.#found) return
-    const name = this.localName
-    const hint = setTimeout(() => console.warn(`Scorecade: <${name}> is empty until the game calls createScores({ game, boards }).`), HINT_MS)
+    const hint = setTimeout(() => warn(`<${this.localName}> is empty until createScores is called for ${game === null ? 'your game' : `"${game}"`}.`), HINT_MS)
     this.#stopLooking = () => {
       cancel()
       clearTimeout(hint)

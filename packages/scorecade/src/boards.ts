@@ -8,6 +8,11 @@ const LIMITS = ['max', 'minSeconds', 'maxPerSecond']
 export const ID = /^[a-z0-9-]{1,64}$/
 
 export const mistake = (message: string) => new TypeError(`Scorecade: ${message}`)
+export const warn = (message: string, ...more: unknown[]) => console.warn(`Scorecade: ${message}`, ...more)
+
+/** The end of a message about a name that doesn't exist, with those that do. */
+export const hasNo = (kind: string, name: unknown, all: string[] | object) =>
+  `has no ${kind} called "${name}". Choose from: ${(Array.isArray(all) ? all : Object.keys(all)).join(', ')}.`
 
 export const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -28,11 +33,11 @@ function readBoard(id: string, options: unknown): Board {
     throw wrong(`needs a name that players see, such as { name: 'High score' }.`)
 
   for (const field of Object.keys(options)) {
-    if (LIMITS.includes(field)) throw wrong(`can't have ${field} here. Limits belong in the service's settings, not in the game.`)
-    if (!FIELDS.includes(field)) throw wrong(`has a setting called ${field}, which doesn't exist. It can have: ${FIELDS.join(', ')}.`)
+    if (LIMITS.includes(field)) throw wrong(`can't have ${field}. Limits belong in the service, not in the game.`)
+    if (!FIELDS.includes(field)) throw wrong(hasNo('setting', field, FIELDS))
   }
   const { name, format = 'points', better = format === 'time' ? 'low' : 'high', unit, labels, season = 1 } = options
-  if (!FORMATS.includes(format as Format)) throw wrong(`has the format "${format}". Use points, time, cash, count or stage.`)
+  if (!FORMATS.includes(format as Format)) throw wrong(hasNo('format', format, FORMATS))
   if (better !== 'high' && better !== 'low') throw wrong(`needs better to be 'high' or 'low'.`)
   if (!Number.isSafeInteger(season) || (season as number) < 1) throw wrong('needs season to be 1 or a higher whole number.')
   if (format === 'stage' && !(Array.isArray(labels) && labels.length > 0 && labels.every((label) => typeof label === 'string')))

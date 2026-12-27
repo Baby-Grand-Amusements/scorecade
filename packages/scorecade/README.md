@@ -36,7 +36,7 @@ Then tell it when a round begins and how it ended.
 import { createScores } from 'scorecade'
 
 const scores = createScores({
-  game: 'my-game',
+  game: 'ann-space-race',
   boards: { score: { name: 'High score' } }
 })
 
@@ -48,6 +48,8 @@ showResults()                          // your own function, such as dialog.show
 
 Call `scores.start()` again for each new round. That's all of it.
 
+**Pick a `game` id nobody else would,** such as your name and the game's. On a site that hosts many games, two with the same id would share their players and scores.
+
 ### Without a build step
 
 The plain script does the same, and defines `Scorecade`.
@@ -56,7 +58,7 @@ The plain script does the same, and defines `Scorecade`.
 <script src="https://cdn.jsdelivr.net/npm/scorecade@0.1/dist/scorecade.js"></script>
 <script>
   const scores = Scorecade.createScores({
-    game: 'my-game',
+    game: 'ann-space-race',
     boards: { score: { name: 'High score' } }
   })
   …
@@ -73,7 +75,7 @@ A score is one whole number. A game can have several boards, and one round can c
 import { createScores } from 'scorecade'
 
 const scores = createScores({
-  game: 'my-game',
+  game: 'ann-space-race',
   boards: {
     score: { name: 'High score' },
     lap: { name: 'Fastest lap', format: 'time' },
@@ -100,6 +102,8 @@ Each player has one row on a board: their best. Boards show today, this week and
 
 If you wait for `finish`, as above, the panel is complete the moment you show it. If you show it sooner, it keeps its place but stays unseen until it is ready.
 
+**Hide it during play** with a closed `<dialog>`, `hidden` or `display: none`. The panel can't tell when it is hidden with `opacity` or `visibility`, so it could appear in parts, or take the keyboard while nobody sees it.
+
 | Attribute | |
 |---|---|
 | `board` | Shows only this board. Otherwise there is a tab for each, and it opens on the one just played |
@@ -109,7 +113,7 @@ If you wait for `finish`, as above, the panel is complete the moment you show it
 | `no-scores` | Shows only your own content, for a dialog that is also your pause or help screen |
 | `game` | Which game, if the page has more than one |
 
-**Enter still means "Play again".** If something in your content has `autofocus`, it gets the keyboard when the panel appears, and gets it back when the player is done with the name form.
+**Enter still means "Play again".** If something in your content has `autofocus`, the first one that can be seen gets the keyboard when the panel appears, and gets it back when the player is done with the name form.
 
 **Typing a name doesn't play the game.** Keys and taps on the scores don't reach listeners on `window` or `document`. Those on your own content do. The one exception is a listener added with `capture: true`, which hears everything first. Skip what isn't meant for it:
 
@@ -122,7 +126,7 @@ addEventListener('keydown', (event) => {
 
 **Escape** in the name box never closes the dialog around it.
 
-Two smaller tags are there for your own layouts: `<score-board>` is just the board, for a page of high scores, and shows 10 rows. `<score-entry>` is just the result and the name form. They take the same `board`, `period`, `rows` and `game`.
+Two smaller tags are there for your own layouts: `<score-board>` is just the board, for a page of high scores, and shows 10 rows. `<score-entry>` is just the result and the name form. The board takes the same `board`, `period`, `rows` and `game`, and the form takes `game`.
 
 ## Make it yours
 
@@ -163,7 +167,7 @@ Change any wording, or translate all of it. Keep the gaps, such as `{rank}`.
 import { createScores } from 'scorecade'
 
 createScores({
-  game: 'my-game',
+  game: 'ann-space-race',
   boards: { score: { name: 'Punkte' } },
   text: { today: 'Heute', empty: 'Noch keine Punkte.', rankToday: 'Heute auf Platz {rank}.' }
 })
@@ -190,7 +194,7 @@ It draws now and whenever something changes, until you call `stop()`.
 | `scores.latest` | The newest result. A `change` event says when it moves on |
 | `scores.top(board, { period, limit })` | Loads a board once |
 | `scores.best(board)` | The best on this device, or `null` |
-| `scores.format(board, value)` | A score the way the board shows it, such as `1:33.4` |
+| `scores.format(board, value)` | A score the way the board shows it, such as `1:33.4`. A dash for `null` |
 | `scores.player`, `scores.players` | Who is playing, and everyone on this browser |
 | `setName`, `skip`, `newPlayer`, `switchPlayer`, `forgetPlayer` | What the name form does, for your own form |
 
@@ -215,7 +219,7 @@ import { createScores, ScoreError } from 'scorecade'
 const SERVER = 'https://example.com/scores'
 
 const scores = createScores({
-  game: 'my-game',
+  game: 'ann-space-race',
   boards: { score: { name: 'High score' } },
   storage: {
     async save({ game, run, player, scores }) {
@@ -237,7 +241,7 @@ const scores = createScores({
 })
 ```
 
-- **When one of them fails,** the run is kept on the device and tried again on later visits, for up to a day. `run.id` stays the same, so your server can tell a repeat. `run.at` is when it ended.
+- **When one of them fails,** the run is kept on the device and tried again on later visits, for up to a day. `run.id` stays the same, so your server can tell a repeat. `run.at` is when it ended, which can be days ago if the player has only now chosen a name.
 - **To say something more exact,** throw a `ScoreError`: `refused` (never try this run again), `name-refused`, `unknown-player` (ask for a name again) or `slow-down`.
 - **`player.id` is public** and shows on boards. **`player.key` is a secret** that proves it is the same browser. Send it only to your own server, never in an address, and store only a hash of it.
 - **Check what arrives.** The score comes from the player's browser, so a determined person can send any number.
@@ -258,7 +262,7 @@ Moving from browser scores to a server changes nothing else in your game. Scores
 ## Good to know
 
 - **Names** are 2 to 16 letters from A to Z, with spaces, `-`, `_` and up to 6 numbers. The browser's own scores have no filter for rude ones, so `rename` is the place to refuse them.
-- **Several of your games can share their players:** give each the same `savedAs`, such as `savedAs: 'my-studio'`. Otherwise each game keeps to itself.
+- **Several of your games can share their players:** give each the same `savedAs`, such as `savedAs: 'my-studio'`. Games with different ids otherwise keep to themselves.
 - **On hosts where many people's games share one address,** such as itch.io, those games can read each other's saved data, including `player.key`.
 - **If the browser blocks saving,** scores last until the page closes.
 - **Browsers** from 2023 on.

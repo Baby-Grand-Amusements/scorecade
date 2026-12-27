@@ -18,9 +18,7 @@ export const css = `
 .stale { opacity: .4; transition: opacity .2s .15s }
 .soon { animation: soon .2s .4s both }
 @keyframes soon { from { opacity: 0 } }
-.ghost { display: grid; pointer-events: none }
-.ghost > * { grid-area: 1 / 1 }
-.ghost > p { place-self: center; text-align: center }
+.ghost { pointer-events: none }
 .head { justify-content: space-between; margin-bottom: calc(var(--score-gap, 12px) / 2) }
 .title { font-weight: 700 }
 .tabs { display: flex; flex-wrap: wrap }
@@ -52,19 +50,18 @@ input {
 }
 /* Phones zoom the whole page when a box with smaller letters is tapped. */
 @media (pointer: coarse) { input { font-size: max(16px, 1em) } }
-button:focus-visible, input:focus-visible { outline: 2px solid var(--score-text, #1c1c1f); outline-offset: 2px }
+:focus-visible { outline: 2px solid var(--score-text, #1c1c1f); outline-offset: 2px }
 table { width: 100%; align-self: start; border-collapse: collapse; font-variant-numeric: tabular-nums }
 td { padding: .3em .4em; border-top: 1px solid var(--score-line, #d8d8df); text-align: left }
 td:first-child { width: 1%; color: var(--score-muted, #5b5b66); text-align: right; white-space: nowrap }
 td:nth-child(2) { overflow-wrap: anywhere }
-td:last-child { text-align: right; white-space: nowrap }
+td:last-child { text-align: right }
 .me td { font-weight: 700 }
 .apart td { border-top: 2px dashed var(--score-muted, #5b5b66) }
 .spare { visibility: hidden }
 .spare td { border-color: transparent }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
 @media (prefers-reduced-motion: reduce) {
-  .rows, .main, .tab { transition-duration: 0s }
-  .soon { animation-duration: 1ms }
+  * { transition: none !important; animation-duration: 1ms !important }
 }
 `

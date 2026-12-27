@@ -45,8 +45,8 @@ test('mistakes in the setup throw at once and say what to change', async () => {
     [{ game: 'My Game', boards: BOARDS }, /"My Game".*lowercase letters, numbers and dashes/],
     [{ game: 'demo' }, /boards/],
     [{ game: 'demo', boards: BOARDS, board: 'x' }, /"board".*game, boards, storage, savedAs, text/],
-    [{ game: 'demo', boards: BOARDS, storage: {} }, /storage.*save and top/],
-    [{ game: 'demo', boards: BOARDS, storage: { save() {} } }, /storage.*save and top/],
+    [{ game: 'demo', boards: BOARDS, storage: {} }, /storage\.save.*function/],
+    [{ game: 'demo', boards: BOARDS, storage: { save() {} } }, /storage\.top.*function/],
     [{ game: 'demo', boards: BOARDS, storage: { save() {}, top() {}, rank: 5 } }, /storage.*rank/],
     [{ game: 'demo', boards: BOARDS, savedAs: '' }, /savedAs/]
   ]
@@ -608,6 +608,14 @@ test('damaged saved data is ignored', async () => {
   assert.deepEqual([scores.player, scores.best('points')], [null, null])
   await scores.setName('Ann')
   assert.equal((await play(scores)).status, 'saved')
+  for (const wrong of [{ id: 5, handle: 'Ann' }, { id: 'a', handle: 5 }, { id: {}, handle: {} }]) {
+    const local = fakeStorage({ 'scorecade:v1:demo:players': JSON.stringify({ active: 0, list: [{ key: 'a'.repeat(32), ...wrong }] }) })
+    const scores = await openPage({ local })
+    assert.deepEqual(scores.player, null, JSON.stringify(wrong))
+    assert.deepEqual(scores.players, [{ name: null, active: true }])
+    assert.deepEqual(await scores.setName('Bob'), { ok: true })
+    assert.deepEqual(scores.players, [{ name: 'Bob', active: true }])
+  }
 })
 
 // Boards
@@ -624,13 +632,56 @@ test('top gives rows with ranks and tags, and the player’s own place', async (
   assert.deepEqual((await scores.top('points')).me, { rank: 4, value: 70 })
 })
 
-test('rows a storage got wrong are left out rather than drawn', async () => {
+test('rows a storage got wrong are left out rather than drawn, and pointed out once', async () => {
   const { backend, scores } = await setup()
+  const before = warned.length
   backend.rows = [null, { id: 'a', name: 'Ok', value: 5 }, { id: 'b', name: 'No value' }, { name: 'No id', value: 4 }, 7] as any
   assert.deepEqual((await scores.top('points')).rows.map(({ name }) => name), ['Ok'])
+  await scores.top('points')
+  assert.equal(warned.length, before + 1)
+  assert.match(warned.at(-1)!, /storage\.top.*id.*name.*value.*whole number/)
   backend.override = () => 'rows' // not a list at all
   assert.equal((await scores.top('points')).offline, true)
   assert.match(warned.at(-1)!, /storage\.top/)
+})
+
+test('a storage may number its players', async () => {
+  const { backend, scores } = await setup()
+  backend.rows = [{ id: 7, name: 'Ann', value: 5 }] as any
+  backend.override = (name) => (name === 'rename' ? { id: 7 } : undefined)
+  await scores.setName('Ann')
+  assert.deepEqual(await scores.top('points'), { rows: [{ rank: 1, id: '7', name: 'Ann', value: 5, tag: '7' }], me: { rank: 1, value: 5 }, offline: false })
+})
+
+test('an answer from rank that makes no sense counts as none, and is pointed out once', async () => {
+  const { backend, scores } = await setup()
+  await scores.setName('Ann')
+  backend.rows = [{ id: 'b', name: 'Bob', value: 900 }]
+  const before = warned.length
+  for (const wrong of [{}, { rank: 12 }, { rank: null, value: 5 }, { rank: '12', value: 5 }, 12]) {
+    backend.override = (name) => (name === 'rank' ? wrong : undefined)
+    const { rows, me, offline } = await scores.top('points')
+    assert.deepEqual([rows.length, me, offline], [1, null, false], JSON.stringify(wrong))
+  }
+  assert.equal(warned.length, before + 1)
+  assert.match(warned.at(-1)!, /storage\.rank/)
+  backend.override = (name) => (name === 'rank' ? null : undefined)
+  assert.equal((await scores.top('points')).me, null)
+})
+
+test('an empty id or name from rename means that ours are used', async () => {
+  const { backend, scores } = await setup()
+  backend.override = (name) => (name === 'rename' ? { id: null, name: null } : undefined)
+  await scores.setName('Ann')
+  assert.equal(scores.player?.name, 'Ann')
+  assert.match(scores.player!.id, /^[0-9a-f]{16}$/)
+})
+
+test('a score that isn’t there yet is a dash on every kind of board', async () => {
+  const { scores } = await setup()
+  for (const board of ['points', 'time', 'count', 'typo']) assert.equal(scores.format(board, scores.best(board)), '–', board)
+  assert.equal(scores.format('points', undefined as never), '–')
+  assert.equal(scores.format('points', 0), '0')
 })
 
 test('boards and format describe a board', async () => {
