@@ -11,17 +11,17 @@ const css = `
 @supports not (contain-intrinsic-inline-size: 1px) { :host { width: min(720px, 100vw - 48px) } }
 :host([hidden]) { display: none !important }
 :host([waiting]) { visibility: hidden }
-.panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: calc(var(--score-gap, 12px) * 1.5) }
+.panel { display: grid; gap: calc(var(--score-gap, 12px) * 1.5) }
+.panel > * { min-width: 0 }
 /* Stays in view while the scores scroll beside it. Stacked, it has nowhere to go. */
 .own { position: sticky; top: 0; align-self: start }
 .scores { display: flex; flex-direction: column; gap: var(--score-gap, 12px) }
 score-board { flex: 1 }
-:host([layout=side]) .both { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+:host([layout=side]) .both { grid-template-columns: 1fr 1fr }
 @container score-panel (min-width: 560px) {
-  :host(:not([layout=stack])) .both { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  :host(:not([layout=stack])) .both { grid-template-columns: 1fr 1fr }
 }
 :host([no-scores]) { container-type: normal; width: auto }
-:host([no-scores]) .panel { display: block }
 :host([no-scores]) .scores { display: none }
 `
 const SETTINGS = ['board', 'period', 'rows']
@@ -60,10 +60,8 @@ export class ScorePanel extends ScoresElement {
   }
 
   protected build(scores: Scores) {
-    this.#entry = document.createElement('score-entry') as ScoreEntry
-    this.#board = document.createElement('score-board') as ScoreBoard
-    this.#entry.setAttribute('exportparts', 'box, message, form, input, button, link')
-    this.#board.setAttribute('exportparts', 'box, message, title, tabs, tab, row, me, rank, name, value')
+    this.#entry = h('score-entry', { exportparts: 'box, message, form, input, button, link' }) as ScoreEntry
+    this.#board = h('score-board', { exportparts: 'box, message, title, tabs, tab, row, me, rank, name, value' }) as ScoreBoard
     this.#entry.scores = this.#board.scores = scores
     SETTINGS.forEach((name) => this.changed(name))
     this.#scores.replaceChildren(this.#entry, this.#board)

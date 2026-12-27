@@ -20,15 +20,14 @@ export const css = `
 @keyframes soon { from { opacity: 0 } }
 .ghost { pointer-events: none }
 .head { justify-content: space-between; margin-bottom: calc(var(--score-gap, 12px) / 2) }
-.title { font-weight: 700 }
+.title, .which, label, .me td { font-weight: 700 }
 .tabs { display: flex; flex-wrap: wrap }
-.which { font-weight: 700; margin-left: -.5em }
+.which { margin-left: -.5em }
 p { margin: 0 }
-form, .links, .sure { margin-top: calc(var(--score-gap, 12px) / 2) }
-form > * + *, .sure > * + * { margin-top: calc(var(--score-gap, 12px) / 2) }
+form, .links, .sure, form > * + *, .sure > * + * { margin-top: calc(var(--score-gap, 12px) / 2) }
 .quiet, .you, th { color: var(--score-muted, #5b5b66) }
 .small, .you { font-size: .85em }
-label { display: block; font-weight: 700 }
+label { display: block }
 button, input { font: inherit; letter-spacing: inherit; border-radius: calc(var(--score-radius, 8px) * .75) }
 button { cursor: pointer; touch-action: manipulation }
 input {
@@ -56,7 +55,6 @@ td { padding: .3em .4em; border-top: 1px solid var(--score-line, #d8d8df); text-
 td:first-child { width: 1%; color: var(--score-muted, #5b5b66); text-align: right; white-space: nowrap }
 td:nth-child(2) { overflow-wrap: anywhere }
 td:last-child { text-align: right }
-.me td { font-weight: 700 }
 .apart td { border-top: 2px dashed var(--score-muted, #5b5b66) }
 .spare { visibility: hidden }
 .spare td { border-color: transparent }

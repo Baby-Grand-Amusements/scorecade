@@ -1,4 +1,4 @@
-import { type Scores, inside } from '../client.ts'
+import { type Scores, inside, isSending } from '../client.ts'
 import { fill, type Text } from '../text.ts'
 import type { NameResult, Ranks, RunResult } from '../types.ts'
 import { fade, glide, h, heightOf, letGo, rankText, ScoresElement } from './dom.ts'
@@ -32,7 +32,6 @@ export class ScoreEntry extends ScoresElement {
   #undo: (() => void) | null = null // takes back "Someone else playing?" until they play or choose a name
   #note = '' // the last thing done here, shown until the next run
 
-  #listening = false
   #pressed = new Set<string>()
   #released: (() => void) | undefined
   #acting = false // a button was pressed with a key that is still down
@@ -76,7 +75,6 @@ export class ScoreEntry extends ScoresElement {
       this.#link(text.someoneElse, () => this.#newPlayer())
     )
     this.#box = this.box(this.#result, this.#form, this.#sure, this.#known)
-    this.#listen()
   }
 
   protected join(scores: Scores) {
@@ -113,8 +111,7 @@ export class ScoreEntry extends ScoresElement {
     this.#render()
   }
   get #sending() {
-    const { latest } = this.#scores
-    return latest?.status === 'waiting' && latest.reason === 'sending'
+    return isSending(this.#scores.latest)
   }
 
   #link(text: string, act: () => void) {
@@ -123,9 +120,8 @@ export class ScoreEntry extends ScoresElement {
 
   // Keys. Hiding the form while Enter is still down would send its repeats and its release to the game.
 
-  #listen() {
-    if (this.#listening) return
-    this.#listening = true
+  constructor() {
+    super()
     // Only the keys that press buttons. macOS never reports some releases, such as Caps Lock going
     // on or a key let go while Command is down, and waiting for one would leave the form stuck.
     this.addEventListener('keydown', (event) => {
@@ -246,7 +242,7 @@ export class ScoreEntry extends ScoresElement {
       case 'waiting':
         return latest.reason === 'sending' ? sending : sentLater
       case 'kept':
-        return { offline, 'no-score': '', 'below-min': kept, skipped: kept, refused: kept }[latest.reason]
+        return latest.reason === 'offline' ? offline : latest.reason === 'no-score' ? '' : kept
       default:
         return ''
     }
