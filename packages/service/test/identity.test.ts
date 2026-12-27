@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { connectionHash, hashKey, issueTicket, networkHash, readTicket as read, validKey } from '../src/identity.ts'
+import { connectionHash, hashKey, issueTicket, networkHash, readTicket as read, validKey, isAddress } from '../src/identity.ts'
 
 const readTicket = async (...about: Parameters<typeof read>): Promise<{ id?: string; game?: string; issuedAt?: number; error?: string }> => read(...about)
 
@@ -83,4 +83,13 @@ test('tickets and connections from shwimp-scores still count, with the same secr
   assert.deepEqual(await readTicket(secret, ticket, 1_798_372_801_000), { id: '5e2010a8f020d6433a2a6f5ba3e6e1d4', game: 'my-game', issuedAt: 1_798_372_800_000 })
   assert.equal(await connectionHash(secret, { ip: '203.0.113.5', userAgent: 'Mozilla/5.0 (X11; Linux x86_64) Firefox/142.0' }),
     '02dd79c0370f5974eff1ea3d2b82585c64c2566eb39c1f81c74ff46fe3a9a52a')
+})
+
+test('an address is one IP address and nothing more', () => {
+  for (const address of ['203.0.113.5', '2001:db8::1', '::1', '::', '::ffff:127.0.0.1', 'fe80::1%en0', '2001:DB8:0:1:2:3:4:5']) assert.ok(isAddress(address), address)
+  for (const address of [undefined, null, '', 'unknown', 'localhost', '203.0.113.5:80', '[::1]:80', '203.0.113.5, 10.0.0.1', '::1, ::2', 'a:b', `::${'1'.repeat(70)}`, ['::1']])
+    assert.ok(!isAddress(address), String(address))
+  const started = performance.now()
+  isAddress(':'.repeat(1_000_000) + ' ')
+  assert.ok(performance.now() - started < 50)
 })
