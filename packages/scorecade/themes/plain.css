@@ -1,0 +1,13 @@
+/* Every variable with its usual value. Copy this file and change what you like. */
+score-panel, score-board, score-entry {
+  --score-font: system-ui, sans-serif;
+  --score-size: 16px;
+  --score-text: #1c1c1f;
+  --score-muted: #5b5b66;
+  --score-surface: #fff;
+  --score-line: #d8d8df;
+  --score-accent: #1a56c4;
+  --score-on-accent: #fff;
+  --score-radius: 8px;
+  --score-gap: 12px;
+}

@@ -1,6 +1,6 @@
 # Scorecade: design
 
-Date: 2026-12-27 · Status: draft, waiting for the owner's approval
+Date: 2026-12-27 · Status: approved 2026-12-27
 
 Items marked **(my call)** were chosen while writing this, not by the owner. They are the ones to check.
 
@@ -190,7 +190,7 @@ wide                                          narrow
 - **Layout.** Side by side when the panel itself is wide enough, stacked when it isn't. It goes by the panel's width, not the screen's, because games put it in dialogs. When it is too tall, side by side, the board scrolls and the game's own content stays put. Stacked, the whole panel scrolls, with the game's content first.
 - **Steady size.** It is as tall from the start as it will be with the name form open, so nothing moves when that closes.
 - **Focus.** It never takes focus uninvited. If the game's content has an element with `autofocus`, that gets focus when the panel appears, and gets it back when the name form closes or a tab is clicked. So Enter still means "Play again".
-- **Keys.** Typing a name doesn't reach a game that listens in the usual way. As today, listeners added with `capture: true` still hear it, and the docs say what to do then. Escape in the name box closes only the form, even inside a `<dialog>`. Keys and clicks on the game's own content reach the game as usual.
+- **Keys.** Typing a name doesn't reach a game that listens in the usual way. As today, listeners added with `capture: true` still hear it, and the docs say what to do then. Escape in the name box never closes the `<dialog>` around it. It cancels a change of name. When the player is choosing their first name it only leaves the box, because closing the form would throw their score away. Keys and clicks on the game's own content reach the game as usual.
 - **Phones.** Tapping the name box doesn't zoom the page.
 - **Other screens.** Games often use one dialog for pause, help and results. With the `no-scores` attribute, the panel shows only the game's own content.
 
@@ -234,14 +234,14 @@ An object with two functions. Both may be `async`.
 
 ```js
 const myStorage = {
-  // run: { id }   player: { id, name, key }   scores: { score: 18450 }
-  save({ game, run, player, scores }) {},
+  // run: { id, at }   player: { id, name, key }   scores: { score: 18450 }
+  save({ game, run, player, scores, boards }) {},
   // → [{ id, name, value }], best first, one row per player
   top({ game, board, period, limit }) {}
 }
 ```
 
-`board` is the whole board, with its `id`, `better` and `season`. `run.id` is the same each time a run is retried, so a repeat can be recognized.
+`board` is the whole board, with its `id`, `better` and `season`, and `boards` holds the ones in `scores`. `run.id` is the same each time a run is retried, so a repeat can be recognized. `run.at` is when it ended, by the device's clock.
 
 Everything else is optional, and adds something when it is there:
 
@@ -252,6 +252,7 @@ Everything else is optional, and adds something when it is there:
 | `rank({ game, board, period, player })` | The player's own place when they are outside the top rows |
 | `rename({ player, name, separate })` | Called before a new name is used. `separate` means someone else on this browser already has that name. It may return `{ id }` when the server chooses the player's id, and `joined` when that player already existed. Without it, the new name goes along with the next score |
 | `forget({ player })` | "Remove my scores". Without it, that isn't offered |
+| `onDevice: true` | The name form says that names stay on this device, instead of that everyone can see them |
 
 - `player.id` is public and appears on boards. `player.key` is a secret that proves it is the same browser. The docs say to send it only to your own server and to store only a hash of it.
 - If a function fails, the library treats the storage as offline: the run is saved on the device and tried again on later visits, for up to a day. To say something more exact, throw a `ScoreError`: `refused` (never try this run again), `name-refused`, `unknown-player` (ask for a name again) or `slow-down`.

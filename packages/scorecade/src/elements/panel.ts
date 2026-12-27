@@ -1,0 +1,143 @@
+import { type Scores, type View, inside, soon } from '../client.ts'
+import type { ScoreBoard } from './board.ts'
+import { h, keepInside, ScoresElement } from './dom.ts'
+import type { ScoreEntry } from './entry.ts'
+
+// It sizes itself by its own width, because games put it in dialogs. A box that does that has no width of
+// its own to give a dialog that is as big as its content, so it says what it would like instead. Most boxes
+// that centre something won't go below that, so it can't be more than the screen has room for.
+const css = `
+:host { display: block; container: score-panel / inline-size; contain-intrinsic-inline-size: min(720px, 100vw - 48px); min-width: 0; max-width: 100% }
+@supports not (contain-intrinsic-inline-size: 1px) { :host { width: min(720px, 100vw - 48px) } }
+:host([hidden]) { display: none !important }
+:host([waiting]) { visibility: hidden }
+.panel { display: grid; gap: calc(var(--score-gap, 12px) * 1.5) }
+.panel > * { min-width: 0 }
+/* Stays in view while the scores scroll beside it. Stacked, it has nowhere to go. */
+.own { position: sticky; top: 0; align-self: start }
+.scores { display: flex; flex-direction: column; gap: var(--score-gap, 12px) }
+score-board { flex: 1 }
+:host([layout=side]) .both { grid-template-columns: 1fr 1fr }
+@container score-panel (min-width: 560px) {
+  :host(:not([layout=stack])) .both { grid-template-columns: 1fr 1fr }
+}
+:host([no-scores]) { container-type: normal; width: auto }
+:host([no-scores]) .scores { display: none }
+`
+const SETTINGS = ['board', 'period', 'rows']
+
+// <score-panel board="…" period="today|week|all" rows="5" layout="auto|side|stack" no-scores game="…">
+// The whole results screen: the game's own content next to the name entry and the board.
+export class ScorePanel extends ScoresElement {
+  static observedAttributes = ['game', ...SETTINGS]
+
+  #panel: HTMLElement | undefined
+  #strip!: HTMLElement // as wide as the panel but without a height, since #resized changes the panel's own
+  #scores!: HTMLElement
+  #entry!: ScoreEntry
+  #board!: ScoreBoard
+  #rendered = false // it has a place on the page, so whatever changes now would be seen changing
+  #size = new ResizeObserver(() => this.#resized())
+  #key = '' // the last one pressed while it was on screen
+
+  connectedCallback() {
+    if (!this.#panel) {
+      this.#scores = h('div', { class: 'scores', part: 'scores' })
+      this.#panel = h('div', { class: 'panel' }, h('div', { class: 'own', part: 'content' }, h('slot')), this.#scores)
+      this.#strip = h('div')
+      keepInside(this.#scores)
+      this.attachShadow({ mode: 'open' }).append(h('style', {}, css), this.#strip, this.#panel)
+      this.shadowRoot!.addEventListener('scorecade-let-go', () => this.#focusOwn(false))
+      this.addEventListener('keydown', this.#onKey, true)
+      this.addEventListener('keypress', this.#onKey, true)
+      this.addEventListener('keyup', this.#onKey, true)
+    }
+    this.#size.observe(this.#strip)
+    super.connectedCallback()
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback()
+    if (this.isConnected) return // it only got other scores
+    this.#size.disconnect()
+    this.#rendered = false
+    this.#key = ''
+  }
+
+  // A round may end on Enter or Space, and the results may open before that press is over. It would go on to
+  // press "Play again", and nobody would see them. So a press only counts here if it began here.
+  #onKey = (event: KeyboardEvent) => {
+    const { key, type, repeat } = event
+    if (type === 'keydown' && !repeat) this.#key = key
+    else if (key !== this.#key && (key === 'Enter' || key === ' ')) event.preventDefault()
+  }
+
+  protected build(scores: Scores) {
+    this.#entry = h('score-entry', { exportparts: 'box, message, form, input, button, link' }) as ScoreEntry
+    this.#board = h('score-board', { exportparts: 'box, message, title, tabs, tab, row, me, rank, name, value' }) as ScoreBoard
+    this.#entry.scores = this.#board.scores = scores
+    SETTINGS.forEach((name) => this.changed(name))
+    this.#scores.replaceChildren(this.#entry, this.#board)
+    this.#panel!.classList.add('both')
+  }
+
+  protected join(scores: Scores) {
+    const { views, finishing } = inside(scores)
+    views.add(this.#view)
+    this.#size.observe(this.#board.list)
+    if ((!finishing && !scores.latest) || this.hasAttribute('no-scores')) return
+    // Put on the page for a run that has just ended, so it is held back until it is complete as well.
+    this.#view.finishing()
+    if (!finishing) soon(this.#view.ready([])).then(() => this.#view.finished())
+  }
+
+  protected leave(scores: Scores) {
+    inside(scores).views.delete(this.#view)
+    this.#size.unobserve(this.#board.list)
+    this.removeAttribute('waiting')
+  }
+
+  protected changed(name: string) {
+    const value = this.getAttribute(name) ?? (name === 'rows' ? '5' : null)
+    if (value === null) this.#board.removeAttribute(name)
+    else this.#board.setAttribute(name, value)
+  }
+
+  #view: View = {
+    finishing: () => this.toggleAttribute('waiting', !this.#rendered || this.hasAttribute('waiting')),
+    ready: () => this.#board.prepare(),
+    finished: () => {
+      if (!this.hasAttribute('waiting')) return
+      this.removeAttribute('waiting')
+      if (this.#rendered) this.#focusOwn(true)
+    }
+  }
+
+  // Told before anything is painted.
+  #resized() {
+    const rendered = this.getClientRects().length > 0
+    const appeared = rendered && !this.#rendered
+    this.#rendered = rendered
+    if (!rendered) this.#key = ''
+    // As tall as with the name form open, so that nothing moves when it closes. The board fills what is left.
+    if (this.#board?.offsetHeight) {
+      const gap = parseFloat(getComputedStyle(this.#scores).rowGap) || 0
+      this.#scores.style.minHeight = `${Math.ceil(this.#entry.fullHeight() + gap + this.#board.fullHeight())}px`
+    }
+    if (appeared && !this.hasAttribute('waiting')) this.#focusOwn(true)
+  }
+
+  // Gives the keyboard to whatever has autofocus in the game's own content, so that Enter means "Play again".
+  // appearing: even if something outside has it now.
+  #focusOwn(appearing: boolean) {
+    const { activeElement } = this.getRootNode() as Document | ShadowRoot
+    const free = !activeElement || activeElement.contains(this)
+    const inside = activeElement && this.contains(activeElement)
+    if (appearing ? inside : !free) return
+    // The first that can take it: one dialog may be the pause screen too, with that part hidden now.
+    for (const element of this.querySelectorAll<HTMLElement>('[autofocus]')) {
+      element.focus({ preventScroll: true })
+      if (element.matches(':focus-within')) return
+    }
+  }
+}
