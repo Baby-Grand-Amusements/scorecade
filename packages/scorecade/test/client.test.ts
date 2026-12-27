@@ -44,7 +44,7 @@ test('mistakes in the setup throw at once and say what to change', async () => {
     [{ boards: BOARDS }, /game/],
     [{ game: 'My Game', boards: BOARDS }, /"My Game".*lowercase letters, numbers and dashes/],
     [{ game: 'demo' }, /boards/],
-    [{ game: 'demo', boards: BOARDS, board: 'x' }, /"board".*game, boards, storage, savedAs, text/],
+    [{ game: 'demo', boards: BOARDS, board: 'x' }, /"board".*game, boards, url, storage, savedAs, text/],
     [{ game: 'demo', boards: BOARDS, storage: {} }, /storage\.save.*function/],
     [{ game: 'demo', boards: BOARDS, storage: { save() {} } }, /storage\.top.*function/],
     [{ game: 'demo', boards: BOARDS, storage: { save() {}, top() {}, rank: 5 } }, /storage.*rank/],
