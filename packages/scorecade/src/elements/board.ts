@@ -2,7 +2,7 @@ import { type Scores, inside } from '../client.ts'
 import { PERIODS } from '../rules.ts'
 import { fill } from '../text.ts'
 import type { BoardView, Period } from '../types.ts'
-import { fade, glide, h, letGo, rankText, ScoresElement } from './dom.ts'
+import { fade, glide, h, heightOf, letGo, rankText, ScoresElement } from './dom.ts'
 
 interface Line {
   mine: boolean
@@ -104,6 +104,13 @@ export class ScoreBoard extends ScoresElement {
     await inside(this.#scores).settled(this.#id, this.#options)
     this.#preparing--
     this.#open()
+  }
+
+  /** How tall it is by itself, without any space it was given to fill. */
+  fullHeight = () => heightOf(this.#box)
+  /** The part whose size says when to ask again. It never depends on that space. */
+  get list(): HTMLElement {
+    return this.#rows
   }
 
   get #id(): string {

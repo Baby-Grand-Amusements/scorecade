@@ -74,6 +74,7 @@ export async function openPage(t: TestContext, { browser, page: serve }: Lab, {
     window.scores = createScores({ game: 'demo', storage: ${storage}, ${options} })`
 }: PageOptions) {
   const address = serve(`<!doctype html><html lang="en"><meta name="viewport" content="width=device-width"><title>Test</title><style>${css}</style>
+    <script>addEventListener('error', ({ message }) => console.error('window error:', message))</script>
     <body>${body}</body><script type="module">
     import { createScores } from '/scorecade.js'
     import { remote } from '/lab.js'

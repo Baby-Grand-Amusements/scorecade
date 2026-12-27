@@ -1,7 +1,7 @@
 import { type Scores, inside } from '../client.ts'
 import { fill, type Text } from '../text.ts'
 import type { NameResult, Ranks, RunResult } from '../types.ts'
-import { fade, glide, h, letGo, rankText, ScoresElement } from './dom.ts'
+import { fade, glide, h, heightOf, letGo, rankText, ScoresElement } from './dom.ts'
 
 const PRESSES = ['Enter', ' ', 'Escape']
 
@@ -95,17 +95,14 @@ export class ScoreEntry extends ScoresElement {
 
   /** How tall it is with the name form open, whether or not it is open now. */
   fullHeight(): number {
-    const copy = this.#box.cloneNode(true) as HTMLElement
-    const [result, form, sure, known] = copy.children as unknown as HTMLElement[]
-    copy.className = 'box'
-    copy.style.cssText = `position: absolute; visibility: hidden; width: ${this.#box.offsetWidth}px`
-    result!.textContent ||= this.#text.askName
-    form!.hidden = false
-    sure!.hidden = known!.hidden = true
-    this.#box.after(copy)
-    const height = copy.offsetHeight
-    copy.remove()
-    return height
+    return heightOf(this.#box, (copy) => {
+      const [result, form, sure, known] = copy.children as unknown as HTMLElement[]
+      copy.className = 'box'
+      result!.textContent ||= this.#text.askName
+      form!.hidden = false
+      for (const link of form!.lastElementChild!.children) (link as HTMLElement).hidden = false
+      sure!.hidden = known!.hidden = true
+    })
   }
 
   #onChange = () => {

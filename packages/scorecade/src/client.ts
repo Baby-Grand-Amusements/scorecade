@@ -70,6 +70,8 @@ interface Inside {
   onDevice: boolean
   canForget: boolean
   views: Set<View>
+  /** A run has just ended and its results aren't ready to show yet. */
+  readonly finishing: boolean
   /** The boards in the newest run. A new list for each run. */
   readonly played: string[]
   /** Resolves once a board that is being watched shows its newest answer. */
@@ -96,6 +98,13 @@ interface WaitingRun {
   ticket?: unknown
 }
 type Answer<T> = { ok: true; value: T } | { ok: false; error: ReturnType<typeof codeOf> }
+
+// Gives something time to finish, but never more than players would notice.
+export async function soon(work: Promise<unknown>) {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  await Promise.race([work.catch(console.error), new Promise((resolve) => { timer = setTimeout(resolve, READY_MS) })])
+  clearTimeout(timer)
+}
 
 export function readOptions(options: unknown) {
   if (!isObject(options) || typeof options.game !== 'string')
@@ -138,6 +147,7 @@ export function createClient({ game, boards, storage: given, savedAs, text }: Re
 
   let latest: RunResult | null = null
   let newest: Run | null = null // the run most recently finished
+  let finishing: Run | null = null // the same run, until its results are ready to show
   let current: string | null = null // its id, once it is saved on the device
   let shown: Run | null = null // the run that "latest" is about
   let naming: { name: string; answer: Promise<NameResult> } | null = null
@@ -293,22 +303,23 @@ export function createClient({ game, boards, storage: given, savedAs, text }: Re
   // Waits until the results are ready to show, but never for long.
   async function finishInTime(run: Run, ticket: ReturnType<typeof ask<'start'>> | null, values: unknown): Promise<RunResult> {
     let result: RunResult = { status: 'waiting', reason: 'sending' }
-    newest = run
-    const watching = [...views]
-    watching.forEach((view) => view.finishing())
-    let timer: ReturnType<typeof setTimeout> | undefined
+    newest = finishing = run
+    views.forEach((view) => view.finishing())
     const ready = async () => {
       result = await finish(run, ticket, values)
-      if (newest === run) await Promise.all(watching.map((view) => view.ready(lastPlayed)))
+      // Some may only be put on the page in the meantime.
+      const told = new Set<View>()
+      while (finishing === run) {
+        const next = [...views].filter((view) => !told.has(view))
+        if (next.length === 0) return
+        await Promise.all(next.map((view) => told.add(view) && view.ready(lastPlayed)))
+      }
     }
-    const late = new Promise<void>((resolve) => { timer = setTimeout(resolve, READY_MS) })
-    try {
-      await Promise.race([ready(), late])
-    } catch (error) {
-      console.error(error)
+    await soon(ready())
+    if (finishing === run) {
+      finishing = null
+      views.forEach((view) => view.finished())
     }
-    clearTimeout(timer)
-    if (newest === run) watching.forEach((view) => view.finished())
     return result
   }
 
@@ -568,6 +579,7 @@ export function createClient({ game, boards, storage: given, savedAs, text }: Re
     onDevice: storage.onDevice === true,
     canForget: Boolean(storage.forget),
     views,
+    get finishing() { return finishing !== null },
     get played() { return lastPlayed },
     settled: (id, options) => pollers.get(watchName(id, options))?.settled() ?? Promise.resolve()
   })
