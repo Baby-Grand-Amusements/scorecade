@@ -1,0 +1,15 @@
+/* Neon arcade. For a dark page. */
+score-panel, score-board, score-entry {
+  --score-font: "Avenir Next Condensed", "Arial Narrow", sans-serif;
+  --score-size: 18px;
+  --score-text: #e8f6ff;
+  --score-muted: #9fb2d8;
+  --score-surface: #150f38;
+  --score-line: #4a3aa0;
+  --score-accent: #3df2ff;
+  --score-on-accent: #0b0820;
+  --score-radius: 14px;
+  --score-gap: 16px;
+}
+:is(score-panel, score-board)::part(title) { color: #ff6ad5; text-transform: uppercase; letter-spacing: 2px }
+:is(score-panel, score-board)::part(me) { background: #2a1d66 }

@@ -1,0 +1,148 @@
+import { warn } from '../boards.ts'
+import type { Scores } from '../client.ts'
+import { whenCreated } from '../registry.ts'
+import { css } from './styles.ts'
+
+// Importing the package where there is no page, such as on a server, does nothing.
+const Base = globalThis.HTMLElement ?? (class {} as typeof HTMLElement)
+
+type Props = Record<string, string | number | boolean | ((event: any) => void)>
+
+// Builds one element. Text always goes in as text, never as HTML.
+export function h<Name extends keyof HTMLElementTagNameMap>(name: Name, props: Props = {}, ...children: (Node | string)[]): HTMLElementTagNameMap[Name] {
+  const element = document.createElement(name)
+  for (const [key, value] of Object.entries(props)) {
+    if (typeof value === 'function') element.addEventListener(key.slice(2), value)
+    else if (typeof value === 'boolean') element.toggleAttribute(key, value)
+    else element.setAttribute(key, String(value))
+  }
+  element.append(...children)
+  return element
+}
+
+// Changes are made at once for people who prefer that, and while nobody can see them. Otherwise a results
+// screen would open in the middle of one.
+const still = (element: Element) =>
+  matchMedia('(prefers-reduced-motion: reduce)').matches ||
+  element.getClientRects().length === 0 || getComputedStyle(element).visibility === 'hidden'
+
+export function fade(element: Element, from = 0, to = 1): Animation | null {
+  return still(element) ? null : element.animate({ opacity: [from, to] }, { duration: 140, easing: 'ease-out' })
+}
+
+// Makes a change, then lets the box grow or shrink to its new height instead of jumping there.
+export function glide(box: Element, change: () => void) {
+  const { height: before } = getComputedStyle(box)
+  box.getAnimations().forEach((animation) => animation.cancel())
+  change()
+  const { height: after } = getComputedStyle(box)
+  if (before === after || still(box)) return
+  box.animate({ height: [before, after], overflow: ['clip', 'clip'] }, { duration: 180, easing: 'ease-out' })
+}
+
+// How tall a box is by itself, or would be after a change, without the change ever being seen.
+export function heightOf(box: HTMLElement, change: (copy: HTMLElement) => void = () => {}): number {
+  const copy = box.cloneNode(true) as HTMLElement
+  copy.style.cssText = `position:absolute;visibility:hidden;width:${getComputedStyle(box).width}`
+  change(copy)
+  box.after(copy)
+  const { offsetHeight } = copy
+  copy.remove()
+  return offsetHeight
+}
+
+// Most games listen for keys and taps on the window. Anything meant for the scores stops here.
+// Releases of a tap are let through, so a game never thinks a finger is still down.
+const OURS = ['keydown', 'keyup', 'keypress', 'pointerdown', 'mousedown', 'touchstart', 'click', 'input']
+
+export function keepInside(element: Element) {
+  for (const type of OURS) element.addEventListener(type, (event) => event.stopPropagation(), { passive: true })
+}
+
+// Tells the panel around it that a component is done with the keyboard. It stays inside the panel.
+export const letGo = (element: Element) => element.dispatchEvent(new Event('scorecade-let-go', { bubbles: true }))
+
+// Ranks are only counted as far as 1,000.
+export const rankText = (rank: number) => (rank > 1000 ? '1,000+' : rank.toLocaleString('en-US'))
+
+const HINT_MS = 3_000
+
+// What the three components share: finding their scores, which may be set up long after the tag appears.
+export abstract class ScoresElement extends Base {
+  #given: Scores | null = null
+  #found: Scores | null = null
+  #built: Scores | null = null
+  #stopLooking = () => {}
+
+  /** Draws the component for these scores. */
+  protected abstract build(scores: Scores): void
+  /** It is on the page. */
+  protected abstract join(scores: Scores): void
+  /** It is being taken off the page, or is getting other scores. */
+  protected abstract leave(scores: Scores): void
+  /** One of its attributes changed. */
+  protected changed(_name: string) {}
+
+  /** The scores it shows. Only needed when a page has more than one game and `game` won't do. */
+  get scores(): Scores | null {
+    return this.#given ?? this.#found
+  }
+  set scores(scores: Scores | null) {
+    this.#given = scores
+    if (this.isConnected) this.#connect()
+  }
+
+  connectedCallback() {
+    // Set before the browser knew this tag, as some frameworks do.
+    if (Object.hasOwn(this, 'scores')) {
+      const { scores } = this
+      delete (this as { scores?: unknown }).scores
+      this.#given = scores
+    }
+    this.#connect()
+  }
+
+  disconnectedCallback() {
+    this.#stopLooking()
+    if (this.#found) this.leave(this.#found)
+    this.#found = null
+  }
+
+  attributeChangedCallback(name: string, before: string | null, after: string | null) {
+    if (before === after || !this.isConnected) return
+    if (name === 'game') this.#connect()
+    else if (this.#found) this.changed(name)
+  }
+
+  #connect() {
+    this.disconnectedCallback()
+    if (this.#given) return this.#use(this.#given)
+    const game = this.getAttribute('game')
+    const cancel = whenCreated(game, (scores) => this.#use(scores))
+    if (this.#found) return
+    const hint = setTimeout(() => warn(`<${this.localName}> is empty until createScores is called for ${game ?? 'your game'}.`), HINT_MS)
+    this.#stopLooking = () => {
+      cancel()
+      clearTimeout(hint)
+    }
+  }
+
+  #use(scores: Scores) {
+    this.#stopLooking()
+    this.#found = scores
+    if (this.#built !== scores) this.build(scores)
+    this.#built = scores
+    this.join(scores)
+  }
+
+  // The visible part of the board and the entry.
+  protected box(...children: Node[]): HTMLElement {
+    const box = h('div', { class: 'box', part: 'box' }, ...children)
+    if (!this.shadowRoot) {
+      this.attachShadow({ mode: 'open' })
+      keepInside(this)
+    }
+    this.shadowRoot!.replaceChildren(h('style', {}, css), box)
+    return box
+  }
+}

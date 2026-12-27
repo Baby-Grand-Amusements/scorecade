@@ -1,0 +1,16 @@
+/* Pixel. For a light green page. */
+score-panel, score-board, score-entry {
+  --score-font: ui-monospace, Menlo, Consolas, monospace;
+  --score-size: 15px;
+  --score-text: #20351b;
+  --score-muted: #42592f;
+  --score-surface: #dbe8bd;
+  --score-line: #7f9a5f;
+  --score-accent: #2f5a24;
+  --score-on-accent: #f3fadf;
+  --score-radius: 0px;
+  --score-gap: 12px;
+}
+:is(score-panel, score-board, score-entry)::part(box) { border: 4px solid #20351b }
+:is(score-panel, score-board)::part(title) { text-transform: uppercase }
+:is(score-panel, score-board)::part(value) { font-weight: 700 }
