@@ -28,7 +28,7 @@ export function createScores(options: ScoresOptions): Scores {
 export function whenCreated(game: string | null, tell: (scores: Scores) => void): () => void {
   const found = game === null ? made.values().next().value : made.get(game)
   if (found) {
-    if (game === null && made.size > 1) warn('this page has more than one game, so give each tag its own, such as <score-panel game="my-game">.')
+    if (game === null && made.size > 1) warn('with more than one game, each tag needs its own, such as <score-panel game="my-game">.')
     tell(found.scores)
     return () => {}
   }

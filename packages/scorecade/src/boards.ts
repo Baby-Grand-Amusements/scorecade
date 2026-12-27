@@ -30,7 +30,7 @@ function readBoard(id: string, options: unknown): Board {
   const wrong = (message: string) => mistake(`board "${id}" ${message}`)
   if (!ID.test(id)) throw wrong('needs a simpler id: lowercase letters, numbers and dashes.')
   if (!isObject(options) || typeof options.name !== 'string' || !options.name.trim())
-    throw wrong(`needs a name that players see, such as { name: 'High score' }.`)
+    throw wrong(`needs a name, such as { name: 'High score' }.`)
 
   for (const field of Object.keys(options)) {
     if (LIMITS.includes(field)) throw wrong(`can't have ${field}. Limits belong in the service, not in the game.`)

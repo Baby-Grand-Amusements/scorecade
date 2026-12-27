@@ -38,6 +38,7 @@ export class ScorePanel extends ScoresElement {
   #board!: ScoreBoard
   #rendered = false // it has a place on the page, so whatever changes now would be seen changing
   #size = new ResizeObserver(() => this.#resized())
+  #key = '' // the last one pressed while it was on screen
 
   connectedCallback() {
     if (!this.#panel) {
@@ -47,6 +48,9 @@ export class ScorePanel extends ScoresElement {
       keepInside(this.#scores)
       this.attachShadow({ mode: 'open' }).append(h('style', {}, css), this.#strip, this.#panel)
       this.shadowRoot!.addEventListener('scorecade-let-go', () => this.#focusOwn(false))
+      this.addEventListener('keydown', this.#onKey, true)
+      this.addEventListener('keypress', this.#onKey, true)
+      this.addEventListener('keyup', this.#onKey, true)
     }
     this.#size.observe(this.#strip)
     super.connectedCallback()
@@ -57,6 +61,15 @@ export class ScorePanel extends ScoresElement {
     if (this.isConnected) return // it only got other scores
     this.#size.disconnect()
     this.#rendered = false
+    this.#key = ''
+  }
+
+  // A round may end on Enter or Space, and the results may open before that press is over. It would go on to
+  // press "Play again", and nobody would see them. So a press only counts here if it began here.
+  #onKey = (event: KeyboardEvent) => {
+    const { key, type, repeat } = event
+    if (type === 'keydown' && !repeat) this.#key = key
+    else if (key !== this.#key && (key === 'Enter' || key === ' ')) event.preventDefault()
   }
 
   protected build(scores: Scores) {
@@ -105,6 +118,7 @@ export class ScorePanel extends ScoresElement {
     const rendered = this.getClientRects().length > 0
     const appeared = rendered && !this.#rendered
     this.#rendered = rendered
+    if (!rendered) this.#key = ''
     // As tall as with the name form open, so that nothing moves when it closes. The board fills what is left.
     if (this.#board?.offsetHeight) {
       const gap = parseFloat(getComputedStyle(this.#scores).rowGap) || 0

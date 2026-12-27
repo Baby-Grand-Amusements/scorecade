@@ -287,7 +287,7 @@ test('tags may be on the page long before createScores, and say so if it never c
 test('a tag for a game that never comes says which one it is looking for', async (t) => {
   const { page, said } = await setup(t, { body: '<score-board game="dmeo"></score-board>', expected: /Scorecade: <score-/ })
   await page.waitForTimeout(3_300)
-  assert.deepEqual(said, ['Scorecade: <score-board> is empty until createScores is called for "dmeo".'])
+  assert.deepEqual(said, ['Scorecade: <score-board> is empty until createScores is called for dmeo.'])
 })
 
 test('long stage names share a narrow board with the players’ names', async (t) => {
