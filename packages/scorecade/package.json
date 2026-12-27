@@ -39,7 +39,7 @@
     "build": "node scripts/build.mjs",
     "typecheck": "tsc -p .",
     "test": "node --test 'test/*.test.ts'",
-    "test:browser": "node --test 'test/browser/*.test.ts'"
+    "test:browser": "node scripts/build.mjs && node --test 'test/browser/*.test.ts'"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",

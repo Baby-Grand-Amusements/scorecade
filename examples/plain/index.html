@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dead Centre: a Scorecade example</title>
+<!-- In your own game, use the published file instead:
+     https://cdn.jsdelivr.net/npm/scorecade@0.1/dist/scorecade.js -->
+<script src="../../packages/scorecade/dist/scorecade.js"></script>
+<style>
+  * { box-sizing: border-box }
+  html, body { height: 100%; margin: 0 }
+  body { display: grid; place-items: center; font: 18px/1.5 system-ui, sans-serif; color: #f4f1ea; background: #20303c; touch-action: manipulation; user-select: none }
+  main { width: min(86vw, 560px); text-align: center }
+  h1, p { margin: 0 0 12px }
+  #track { position: relative; height: 64px; margin: 24px 0; border-radius: 12px; background: linear-gradient(90deg, #34495a, #34495a 38%, #e9b44c 50%, #34495a 62%) }
+  #marker { position: absolute; top: -8px; width: 6px; height: 80px; margin-left: -3px; border-radius: 3px; background: #fff }
+  button { padding: 10px 22px; border: 0; border-radius: 8px; font: 600 18px system-ui, sans-serif; color: #20303c; background: #e9b44c; cursor: pointer }
+  button:focus-visible { outline: 3px solid #fff; outline-offset: 3px }
+
+  /* The results. The panel lays itself out, so all that is left is the frame around it. */
+  dialog { max-height: 94vh; padding: 20px; border: 0; border-radius: 16px; color: inherit; background: #182631 }
+  dialog::backdrop { background: rgb(10 18 24 / .7) }
+  dialog:has(score-panel[waiting]) { visibility: hidden }
+  score-panel {
+    --score-text: #f4f1ea; --score-muted: #a9b8c4; --score-surface: #20303c; --score-line: #3b5060;
+    --score-accent: #e9b44c; --score-on-accent: #20303c;
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>Dead Centre</h1>
+  <p id="hint">Stop the marker in the middle, five times. Press any key or tap.</p>
+  <div id="track"><div id="marker"></div></div>
+  <button id="start" autofocus>Start</button>
+</main>
+
+<dialog>
+  <score-panel>
+    <h1 id="total"></h1>
+    <p id="best"></p>
+    <button id="again" autofocus>Play again</button>
+  </score-panel>
+</dialog>
+
+<script>
+  const scores = Scorecade.createScores({
+    game: 'dead-centre',
+    boards: { score: { name: 'High score' } }
+  })
+
+  const byId = (id) => document.getElementById(id)
+  const results = document.querySelector('dialog')
+  let run // the round being played, if there is one
+  let stops = 0
+  let total = 0
+  let began = 0
+
+  // 0 at the left, 1 at the right, back and forth.
+  const position = () => 0.5 - Math.cos((performance.now() - began) / 450) / 2
+
+  function start() {
+    results.close()
+    byId('start').hidden = true
+    stops = total = 0
+    began = performance.now()
+    byId('hint').textContent = '5 to go'
+    run = scores.start()
+    requestAnimationFrame(draw)
+  }
+
+  function draw() {
+    byId('marker').style.left = `${position() * 100}%`
+    if (run) requestAnimationFrame(draw)
+  }
+
+  async function stop() {
+    if (!run) return
+    total += Math.max(1, Math.round(100 - 200 * Math.abs(position() - 0.5)))
+    byId('hint').textContent = `${4 - stops} to go. ${total} points`
+    if (++stops < 5) return
+
+    const ended = run
+    run = null
+    await ended.finish({ score: total })
+    byId('total').textContent = `${total} points`
+    byId('best').textContent = `Your best: ${scores.format('score', scores.best('score'))}`
+    results.showModal()
+  }
+
+  byId('start').addEventListener('click', start)
+  byId('again').addEventListener('click', start)
+  addEventListener('keydown', (event) => { if (!event.repeat) stop() })
+  addEventListener('pointerdown', stop)
+</script>
+</body>
+</html>
