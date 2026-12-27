@@ -185,6 +185,12 @@ importers:
 
   .: {}
 
+  examples/node:
+    dependencies:
+      '@scorecade/service':
+        specifier: workspace:^
+        version: link:../../packages/service
+
   packages/scorecade:
     devDependencies:
       '@types/node':

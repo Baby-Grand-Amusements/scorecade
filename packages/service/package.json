@@ -23,12 +23,41 @@
   "engines": {
     "node": ">=22.19"
   },
+  "exports": {
+    ".": {
+      "types": "./dist/types/service/src/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./node": {
+      "types": "./dist/types/service/src/node.d.ts",
+      "default": "./dist/node.js"
+    },
+    "./sqlite": {
+      "types": "./dist/types/service/src/sqlite.d.ts",
+      "default": "./dist/sqlite.js"
+    },
+    "./sql": {
+      "types": "./dist/types/service/src/sql.d.ts",
+      "default": "./dist/sql.js"
+    },
+    "./mod": {
+      "types": "./dist/types/service/src/mod.d.ts",
+      "default": "./dist/mod.js"
+    },
+    "./testing": {
+      "types": "./dist/types/service/src/testing.d.ts",
+      "default": "./dist/testing.js"
+    },
+    "./package.json": "./package.json"
+  },
   "files": [
     "dist"
   ],
   "scripts": {
+    "build": "node scripts/build.mjs",
     "typecheck": "tsc -p .",
-    "test": "node --test 'test/*.test.ts'"
+    "test": "node --test 'test/*.test.ts'",
+    "test:browser": "node scripts/build.mjs && node --test 'test/browser/*.test.ts'"
   },
   "dependencies": {
     "obscenity": "0.4.6"

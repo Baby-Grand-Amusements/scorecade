@@ -14,9 +14,9 @@ export interface ServiceOptions {
   config: ServiceConfig
   /**
    * At least 32 characters that nobody can guess. It proves that runs were started here, so keep it out of
-   * your code. A new one only ends the runs being played.
+   * your code. A new one only ends the runs being played, and forgets which connection players came from.
    */
-  secret: string
+  secret: string | undefined
   /** Where scores are kept, such as `sqliteStore(db)`. */
   store: Store
   /** Counts requests. Without it they are counted in memory, which is enough for one server. */
@@ -47,14 +47,14 @@ export interface Service {
 const OPTIONS = ['config', 'secret', 'store', 'limiter', 'cache', 'dev', 'now']
 const LOCAL_ORIGIN = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/
 const DAY = 86_400_000
-const MAX_BODY = 2048
+export const MAX_BODY = 2048
 const MAX_ROWS = 50
 const CACHE_SECONDS = 15
 const REJOIN_DAYS = 30
 const NEW_PLAYERS_A_DAY = 8
 const EARLIER_BESTS = 10
 
-const STATUS = {
+export const STATUS = {
   bad_request: 400,
   key_required: 401,
   origin_refused: 403,
@@ -124,10 +124,9 @@ interface Call {
 export function createService(options: ServiceOptions): Service {
   if (!isObject(options)) throw mistake('createService needs its options, such as createService({ config, secret, store }).')
   for (const option of Object.keys(options)) if (!OPTIONS.includes(option)) throw mistake(`createService ${hasNo('option', option, OPTIONS)}`)
-  const { secret, store, dev = false, now = Date.now, limiter = memoryLimiter(now), cache = memoryCache(now) } = options
+  const { store, dev = false, now = Date.now, limiter = memoryLimiter(now), cache = memoryCache(now) } = options
   const { sites, games, offlineCopies, ...naming } = readConfig(options.config)
-  if (typeof secret !== 'string' || secret.length < 32)
-    throw mistake('secret needs at least 32 characters that nobody can guess. This makes one: openssl rand -hex 32')
+  const secret = readSecret(options.secret)
   if (typeof store?.saveRun !== 'function') throw mistake("createService needs a store, such as sqliteStore(new DatabaseSync('scores.db')).")
 
   const allowed = (origin: string) => sites.has(origin) || (offlineCopies && origin === 'null') || (dev && LOCAL_ORIGIN.test(origin))
@@ -167,7 +166,7 @@ export function createService(options: ServiceOptions): Service {
   // The top rows are kept under a key that changes every 15 seconds. A cache that fails is only slower.
   const cacheKey = ({ key }: ServiceBoard, period: string, time: number) => `${key}/${period}/${Math.floor(time / (CACHE_SECONDS * 1000))}`
 
-  async function topRows(board: ServiceBoard, wanted: Period, { waitUntil }: Platform): ReturnType<Store['top']> {
+  async function topRows(board: ServiceBoard, wanted: Period, platform: Platform): ReturnType<Store['top']> {
     const time = now()
     const period = periodKeys(time, false)[wanted]
     const key = cacheKey(board, period, time)
@@ -175,7 +174,7 @@ export function createService(options: ServiceOptions): Service {
     if (cached) return JSON.parse(cached)
     const rows = await store.top({ board: board.key, period, limit: MAX_ROWS })
     const kept = cache.set(key, JSON.stringify(rows), CACHE_SECONDS).catch(() => {})
-    if (waitUntil) waitUntil(kept)
+    if (platform.waitUntil) platform.waitUntil(kept)
     else await kept
     return rows
   }
@@ -328,6 +327,11 @@ export function createService(options: ServiceOptions): Service {
     if (dev) console.error('Scorecade:', error)
     else console.error(`Scorecade: a request failed with ${(error as Error)?.name ?? 'Error'}. While developing, dev: true shows all of it.`)
   }
+}
+
+function readSecret(secret: unknown): string {
+  if (typeof secret === 'string' && secret.length >= 32) return secret
+  throw mistake('secret needs at least 32 characters that nobody can guess. This makes one: openssl rand -hex 32')
 }
 
 /** Tells apart two players with one name. */
