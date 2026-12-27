@@ -20,7 +20,23 @@
     "game-jam",
     "web-components"
   ],
+  "exports": {
+    ".": {
+      "types": "./dist/types/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./themes/*.css": "./themes/*.css",
+    "./dist/scorecade.js": "./dist/scorecade.js",
+    "./package.json": "./package.json"
+  },
+  "unpkg": "./dist/scorecade.js",
+  "jsdelivr": "./dist/scorecade.js",
+  "files": [
+    "dist",
+    "themes"
+  ],
   "scripts": {
+    "build": "node scripts/build.mjs",
     "typecheck": "tsc -p .",
     "test": "node --test 'test/*.test.ts'",
     "test:browser": "node --test 'test/browser/*.test.ts'"
