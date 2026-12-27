@@ -17,6 +17,10 @@ export const validKey = (key: unknown): key is string => typeof key === 'string'
 
 export const hashKey = async (key: string) => toHex(await crypto.subtle.digest('SHA-256', encoder.encode(key)))
 
+/** One IP address and nothing around it, such as a port or a list of proxies. Those would count as someone else. */
+export const isAddress = (address: unknown): address is string =>
+  typeof address === 'string' && address.length < 64 && (/^\d{1,3}(\.\d{1,3}){3}$/.test(address) || /^(?=.*:.*:)[\da-f:]+(\d+(\.\d+){3})?(%\w+)?$/i.test(address))
+
 // One household or phone usually holds a whole IPv6 /64, so only the first four groups count.
 function network(ip: string | null) {
   const address = (ip ?? '').toLowerCase()
