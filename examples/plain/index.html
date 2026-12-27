@@ -61,6 +61,7 @@
   const position = () => 0.5 - Math.cos((performance.now() - began) / 450) / 2
 
   function start() {
+    if (run) return // a button that was just hidden can still hear the next key
     results.close()
     byId('start').hidden = true
     stops = total = 0

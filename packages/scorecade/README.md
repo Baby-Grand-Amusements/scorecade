@@ -113,7 +113,7 @@ If you wait for `finish`, as above, the panel is complete the moment you show it
 | `no-scores` | Shows only your own content, for a dialog that is also your pause or help screen |
 | `game` | Which game, if the page has more than one |
 
-**Enter still means "Play again".** If something in your content has `autofocus`, the first one that can be seen gets the keyboard when the panel appears, and gets it back when the player is done with the name form.
+**Enter still means "Play again".** If something in your content has `autofocus`, the first one that can be seen gets the keyboard when the panel appears, and gets it back when the player is done with the name form. The key that ended the round doesn't press it, even if it is still down.
 
 **Typing a name doesn't play the game.** Keys and taps on the scores don't reach listeners on `window` or `document`. Those on your own content do. The one exception is a listener added with `capture: true`, which hears everything first. Skip what isn't meant for it:
 

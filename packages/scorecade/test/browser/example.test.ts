@@ -40,7 +40,6 @@ for (const phone of [false, true])
     const press = async (key: string) => (phone ? page.touchscreen.tap(195, 500) : page.keyboard.press(key))
     const total = async () => Number((await page.locator('#total').innerText()).replace(/\D/g, ''))
     const round = async () => {
-      await page.waitForTimeout(100) // a hidden button keeps the keyboard until the next frame, and no hand is faster than that
       for (let i = 0; i < 5; i++) {
         assert.equal(await dialog.isVisible(), false)
         await press('Space')

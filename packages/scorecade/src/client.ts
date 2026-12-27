@@ -128,7 +128,7 @@ export function readOptions(options: unknown) {
       if (typeof given !== 'function' && (index < 2 || given !== undefined)) throw mistake(`storage.${name} needs to be a function.`)
     })
   }
-  if (savedAs !== undefined && (typeof savedAs !== 'string' || !savedAs)) throw mistake('savedAs needs to be a name, such as "my-games".')
+  if (savedAs !== undefined && (typeof savedAs !== 'string' || !savedAs)) throw mistake('savedAs needs to be a name.')
   return {
     game,
     boards: readBoards(options.boards),

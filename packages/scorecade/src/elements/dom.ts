@@ -120,7 +120,7 @@ export abstract class ScoresElement extends Base {
     const game = this.getAttribute('game')
     const cancel = whenCreated(game, (scores) => this.#use(scores))
     if (this.#found) return
-    const hint = setTimeout(() => warn(`<${this.localName}> is empty until createScores is called for ${game === null ? 'your game' : `"${game}"`}.`), HINT_MS)
+    const hint = setTimeout(() => warn(`<${this.localName}> is empty until createScores is called for ${game ?? 'your game'}.`), HINT_MS)
     this.#stopLooking = () => {
       cancel()
       clearTimeout(hint)

@@ -398,6 +398,41 @@ test('autofocus gets the keyboard when the panel appears and whenever the scores
   assert.equal(await focused(), 'again')
 })
 
+test('the key that ended the round doesn’t press “Play again” as well, however long it is held', async (t) => {
+  const { page, known } = await setup(t)
+  await known()
+  await page.evaluate(() => {
+    const dialog = document.querySelector('dialog')!
+    ;(window as any).again = 0
+    document.querySelector('#again')!.addEventListener('click', () => { (window as any).again++; dialog.close() })
+    addEventListener('keydown', async ({ repeat }) => {
+      if (repeat || dialog.open) return
+      await (window as any).play({ points: 100 })
+      dialog.showModal()
+    })
+  })
+  const isOpen = () => page.evaluate(() => document.querySelector('dialog')!.open)
+  for (const [round, key] of ['Enter', 'Space', 'Enter', 'Space'].entries()) {
+    for (const repeats of [0, 6]) {
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+      await page.keyboard.down(key)
+      for (let i = 0; i < repeats; i++) {
+        await page.waitForTimeout(30)
+        await page.keyboard.down(key)
+      }
+      await page.waitForTimeout(80)
+      await page.keyboard.up(key)
+      await page.waitForTimeout(50)
+      const says = `${key}, ${repeats} repeats, round ${round}`
+      assert.equal(await isOpen(), true, says)
+      await page.keyboard.press(key) // a new press does what it says
+      assert.equal(await isOpen(), false, says)
+      await page.waitForTimeout(50)
+    }
+  }
+  assert.equal(await page.evaluate(() => (window as any).again), 8)
+})
+
 test('it never takes the keyboard uninvited', async (t) => {
   const { page, play, input, focused } = await setup(t, {
     body: `<button id="other">Other</button><div id="room" hidden><score-panel><button id="again">Play again</button></score-panel></div><div style="height: 2000px"></div>`
