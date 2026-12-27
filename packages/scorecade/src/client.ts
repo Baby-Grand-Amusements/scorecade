@@ -7,6 +7,7 @@ import { createPlayers, isNamed, type NamedPlayer, newId, validKey } from './pla
 import { createPoller, type Kept, type Poller } from './poller.ts'
 import { sortValue } from './rules.ts'
 import { browserStorage } from './storages/browser.ts'
+import { readUrl, serviceStorage } from './storages/service.ts'
 import { readText, type Text } from './text.ts'
 import type {
   Board, BoardOptions, BoardRow, BoardView, NameResult, Ranks, Run, RunResult, SaveRequest, ScoreStorage, StoragePlayer, TopOptions
@@ -17,7 +18,9 @@ export interface ScoresOptions {
   game: string
   /** The boards by id, such as `{ score: { name: 'High score' } }`. */
   boards: Record<string, BoardOptions>
-  /** Where scores go. Left out, they stay in this browser. */
+  /** The address of your scoring service, such as `https://scores.example.com`. Then everyone shares the boards. */
+  url?: string
+  /** Your own way to keep scores, instead of `url`. Without either, they stay in this browser. */
   storage?: ScoreStorage
   /** What everything is saved under in the browser. Games that use the same name share their players. */
   savedAs?: string
@@ -81,7 +84,7 @@ const insides = new WeakMap<Scores, Inside>()
 export const inside = (scores: Scores) => insides.get(scores)!
 
 const FUNCTIONS = ['save', 'top', 'start', 'rank', 'rename', 'forget'] as const
-const OPTIONS = ['game', 'boards', 'storage', 'savedAs', 'text']
+const OPTIONS = ['game', 'boards', 'url', 'storage', 'savedAs', 'text']
 
 const READY_MS = 800
 const START_MS = 5_000
@@ -117,7 +120,7 @@ export const limitOf = (limit: unknown) => Math.min(50, Math.max(1, Math.floor(N
 export function readOptions(options: unknown) {
   if (!isObject(options) || typeof options.game !== 'string')
     throw mistake(`createScores needs your game's id, such as { game: 'my-game', boards: { score: { name: 'High score' } } }.`)
-  const { game, storage, savedAs } = options
+  const { game, url, storage, savedAs } = options
   if (!ID.test(game)) throw mistake(`the game "${game}" needs a simpler id: lowercase letters, numbers and dashes.`)
   for (const option of Object.keys(options))
     if (!OPTIONS.includes(option)) throw mistake(`createScores ${hasNo('option', option, OPTIONS)}`)
@@ -128,12 +131,14 @@ export function readOptions(options: unknown) {
       if (typeof given !== 'function' && (index < 2 || given !== undefined)) throw mistake(`storage.${name} needs to be a function.`)
     })
   }
+  const address = url === undefined ? null : readUrl(url)
+  if (address && storage) throw mistake('url and storage both say where scores go. Use one of them.')
   if (savedAs !== undefined && (typeof savedAs !== 'string' || !savedAs)) throw mistake('savedAs needs to be a name.')
   return {
     game,
     boards: readBoards(options.boards),
-    storage: storage as ScoreStorage | undefined,
-    savedAs: (savedAs as string | undefined) ?? `scorecade:v1:${game}`,
+    storage: address ? serviceStorage(address) : (storage as ScoreStorage | undefined),
+    savedAs: (savedAs as string | undefined) ?? `scorecade:v1:${address ?? game}`,
     text: readText(options.text)
   }
 }
