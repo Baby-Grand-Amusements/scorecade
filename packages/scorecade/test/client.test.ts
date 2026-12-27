@@ -639,7 +639,7 @@ test('rows a storage got wrong are left out rather than drawn, and pointed out o
   assert.deepEqual((await scores.top('points')).rows.map(({ name }) => name), ['Ok'])
   await scores.top('points')
   assert.equal(warned.length, before + 1)
-  assert.match(warned.at(-1)!, /storage\.top.*id.*name.*value.*whole number/)
+  assert.match(warned.at(-1)!, /storage\.top.*id.*whole number.*value/)
   backend.override = () => 'rows' // not a list at all
   assert.equal((await scores.top('points')).offline, true)
   assert.match(warned.at(-1)!, /storage\.top/)

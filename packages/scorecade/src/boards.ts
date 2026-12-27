@@ -41,7 +41,7 @@ function readBoard(id: string, options: unknown): Board {
   if (better !== 'high' && better !== 'low') throw wrong(`needs better to be 'high' or 'low'.`)
   if (!Number.isSafeInteger(season) || (season as number) < 1) throw wrong('needs season to be 1 or a higher whole number.')
   if (format === 'stage' && !(Array.isArray(labels) && labels.length > 0 && labels.every((label) => typeof label === 'string')))
-    throw wrong(`needs labels, one name for each stage, such as labels: ['Forest', 'Cave'].`)
+    throw wrong(`needs a name for each stage, such as labels: ['Forest', 'Cave'].`)
   const min = options.min ?? (format === 'cash' ? null : format === 'stage' ? 0 : 1)
   if (min !== null && !Number.isSafeInteger(min)) throw wrong('needs min to be a whole number.')
 

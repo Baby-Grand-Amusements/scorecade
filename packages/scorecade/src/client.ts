@@ -110,6 +110,8 @@ export async function soon(work: Promise<unknown>) {
   clearTimeout(timer)
 }
 
+export const isSending = (result: RunResult | null) => (result as { reason?: string } | null)?.reason === 'sending'
+
 export const limitOf = (limit: unknown) => Math.min(50, Math.max(1, Math.floor(Number(limit)) || 10))
 
 export function readOptions(options: unknown) {
@@ -160,7 +162,6 @@ export function createClient({ game, boards, storage: given, savedAs, text }: Re
   let naming: { name: string; answer: Promise<NameResult> } | null = null
 
   const changed = () => scores.dispatchEvent(new Event('change'))
-  const isSending = (result: RunResult | null) => result?.status === 'waiting' && result.reason === 'sending'
   function show(result: RunResult) {
     if (shown === newest && isSending(result) && isSending(latest)) return
     shown = newest
@@ -284,12 +285,12 @@ export function createClient({ game, boards, storage: given, savedAs, text }: Re
   }
 
   // One at a time, the run on screen first. If the storage is out of reach the rest can wait.
-  async function sendWaiting(wanted: (run: WaitingRun) => boolean) {
-    const ids = waiting().filter(({ run }) => run.game === game && wanted(run)).map(({ id }) => id)
+  // Those of a player without a name go on waiting.
+  async function sendWaiting(key?: string) {
+    const ids = waiting().filter(({ run }) => run.game === game && (!key || run.key === key)).map(({ id }) => id)
     if (current && ids.includes(current)) ids.unshift(...ids.splice(ids.indexOf(current), 1))
     for (const id of ids) if ((await send(id)).status === 'waiting' && readRun(id)) return
   }
-  const sendFor = (key: string) => sendWaiting((run) => run.key === key)
 
   // Starting and finishing
 
@@ -411,7 +412,7 @@ export function createClient({ game, boards, storage: given, savedAs, text }: Re
     const { id, name: handle, joined = false } = answer.value ?? {}
     players.describe(player.key, { id: String(id ?? about.id), handle: String(handle ?? name), joined })
     playersChanged()
-    sendFor(player.key)
+    sendWaiting(player.key)
     return { ok: true }
   }
 
@@ -448,7 +449,7 @@ export function createClient({ game, boards, storage: given, savedAs, text }: Re
     for (const { id, run } of waiting()) if (nameless.includes(run.key) && canClaim(id)) giveRun(id, player.key)
     if (canClaim(current)) giveRun(current, player.key)
     playersChanged()
-    if (player.handle) sendFor(player.key)
+    if (player.handle) sendWaiting(player.key)
   }
 
   const forgetPlayer: Scores['forgetPlayer'] = async () => {
@@ -492,7 +493,7 @@ export function createClient({ game, boards, storage: given, savedAs, text }: Re
     const good = top.value.filter(isRow)
     if (good.length < top.value.length && !failing.has('rows')) {
       failing.add('rows')
-      warn('storage.top gave rows that can\'t be shown. Each needs an id, a name and a value, which is a whole number.')
+      warn('storage.top gave rows without an id, or without a whole number as value.')
     }
     const rows = good.slice(0, most)
       .map(({ id, name, value }, index): BoardRow => ({ rank: index + 1, id: String(id), name: String(name ?? '?'), value, tag: tagOf(id) }))
@@ -599,11 +600,8 @@ export function createClient({ game, boards, storage: given, savedAs, text }: Re
     else if (key.startsWith(`${savedAs}:boards:`)) refreshBoards()
   })
 
-  // Runs saved on an earlier visit. Those of a player without a name wait.
-  Promise.resolve().then(() => {
-    const nameless = players.read().list.filter((player) => !player.handle).map((player) => player.key)
-    return sendWaiting((run) => !nameless.includes(run.key))
-  })
+  // Runs saved on an earlier visit.
+  Promise.resolve().then(() => sendWaiting())
 
   return scores
 }

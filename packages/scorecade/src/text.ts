@@ -45,7 +45,7 @@ export const TEXT = {
   removeNo: 'Keep them',
   removed: 'Your scores are removed.',
   notRemoved: 'Scores are napping, so nothing was removed. Try again later.',
-  unlinked: 'This device is unlinked. The scores stay with the device that first used the name.'
+  unlinked: 'This device is unlinked. The scores stay where the name was first used.'
 }
 
 export type Text = { [Key in keyof typeof TEXT]: string }

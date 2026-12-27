@@ -43,7 +43,7 @@ export function glide(box: Element, change: () => void) {
 // How tall a box is by itself, or would be after a change, without the change ever being seen.
 export function heightOf(box: HTMLElement, change: (copy: HTMLElement) => void = () => {}): number {
   const copy = box.cloneNode(true) as HTMLElement
-  copy.style.cssText = `position: absolute; visibility: hidden; width: ${getComputedStyle(box).width}`
+  copy.style.cssText = `position:absolute;visibility:hidden;width:${getComputedStyle(box).width}`
   change(copy)
   box.after(copy)
   const { offsetHeight } = copy

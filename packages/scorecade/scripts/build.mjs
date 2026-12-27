@@ -9,7 +9,9 @@ import { build, transform } from 'esbuild'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const { name, version, homepage } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
-const MOST = 15_360 // bytes, gzipped
+// Bytes, gzipped. Zip libraries differ by up to about 100, Homebrew's Node.js from the usual one for example,
+// so leave room.
+const MOST = 15_360
 
 // esbuild leaves the insides of strings alone, so the styles in ours are made smaller here.
 const smallerStyles = {

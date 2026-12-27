@@ -35,7 +35,7 @@ export class ScoreBoard extends ScoresElement {
   #drawn: string | null = null // what the rows and the message say now
   #visible = false
   #preparing = 0
-  #seen?: IntersectionObserver
+  #seen: IntersectionObserver | undefined
   #stop: (() => void) | undefined
 
   protected build(scores: Scores) {
@@ -74,14 +74,11 @@ export class ScoreBoard extends ScoresElement {
   protected join() {
     this.#label()
     // Boards usually sit in a results screen that is hidden during play. Ask only while on screen.
-    if (!globalThis.IntersectionObserver) this.#visible = true
-    else {
-      this.#seen = new IntersectionObserver((entries) => {
-        this.#visible = entries.at(-1)!.isIntersecting
-        this.#open()
-      })
-      this.#seen.observe(this)
-    }
+    this.#seen = new IntersectionObserver((entries) => {
+      this.#visible = entries.at(-1)!.isIntersecting
+      this.#open()
+    })
+    this.#seen.observe(this)
     this.#open()
   }
 
