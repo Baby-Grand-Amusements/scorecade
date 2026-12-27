@@ -9,6 +9,8 @@ import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import vm from 'node:vm'
 import { gzipSync } from 'node:zlib'
+import { TEXT } from '../src/text.ts'
+import { blocksIn, readme } from './helpers/readme.ts'
 
 const run = promisify(execFile)
 const root = fileURLToPath(new URL('..', import.meta.url))
@@ -102,13 +104,48 @@ createScores({ game: 'my-game', boards: { score: {} } })
 scores.top('score', { period: 'month' })
 `
 
+const check = (files: string[], ...ways: string[]) =>
+  run(process.execPath, [tsc, '--noEmit', '--strict', '--target', 'es2022', '--lib', 'es2022,dom,dom.iterable', '--types', '', ...ways, ...files], { cwd: project })
+    .catch(({ stdout }) => assert.fail(`${ways.join(' ')}:\n${stdout}`))
+
 test('its types work in a strict TypeScript project, with either way of finding modules', async () => {
   await mkdir(join(project, 'src'), { recursive: true })
   await writeFile(join(project, 'src/game.ts'), GAME)
-  await Promise.all([['esnext', 'bundler'], ['nodenext', 'nodenext']].map(([module, resolution]) =>
-    run(process.execPath, [tsc, '--noEmit', '--strict', '--target', 'es2022', '--lib', 'es2022,dom,dom.iterable', '--types', '', '--module', module!,
-      '--moduleResolution', resolution!, 'src/game.ts'], { cwd: project })
-      .catch(({ stdout }) => assert.fail(`${resolution}:\n${stdout}`))))
+  await Promise.all([
+    check(['src/game.ts'], '--module', 'esnext', '--moduleResolution', 'bundler'),
+    check(['src/game.ts'], '--module', 'nodenext', '--moduleResolution', 'nodenext')
+  ])
+})
+
+// What the README's examples take for granted.
+const AROUND = `
+declare const scores: import('scorecade').Scores
+declare const run: import('scorecade').Run
+declare const points: number
+declare const boards: Record<string, import('scorecade').BoardOptions>
+declare function showResults(): void
+declare function drawRows(rows: import('scorecade').BoardRow[]): void
+`
+
+test('every example in the README has the right types', async () => {
+  const folder = join(project, 'readme')
+  await mkdir(folder, { recursive: true })
+  const files = blocksIn('js').map((code, index) => ({ path: `readme/${index}.js`, code: `${code}\nexport {}\n` }))
+  assert.ok(files.length >= 5)
+  await writeFile(join(folder, 'around.d.ts'), AROUND)
+  await Promise.all(files.map(({ path, code }) => writeFile(join(project, path), code)))
+  await check(['readme/around.d.ts', ...files.map(({ path }) => path)], '--allowJs', '--checkJs', '--module', 'esnext', '--moduleResolution', 'bundler')
+})
+
+test('the README lists every variable, part and setting there is, and nothing that isn’t', async () => {
+  const code = await readFile(join(root, 'dist/index.js'), 'utf8')
+  const listed = (pattern: RegExp, text: string) => [...new Set([...text.matchAll(pattern)].map((match) => match[1]!))].sort()
+  assert.deepEqual(listed(/(--score-[a-z-]+)/g, readme), listed(/var\((--score-[a-z-]+)/g, code))
+  assert.deepEqual(listed(/(--score-[a-z-]+)/g, await readFile(join(root, 'themes/plain.css'), 'utf8')), listed(/var\((--score-[a-z-]+)/g, code))
+  const parts = listed(/part: "([a-z ]+)"/g, code).flatMap((names) => names.split(' '))
+  const section = /### Parts\n(.*?)\n#/s.exec(readme)![1]!
+  assert.deepEqual(listed(/`([a-z]+)`/g, section), [...new Set([...parts, 'me', 'row'])].sort())
+  for (const key of listed(/text\.(\w+)/g, readme)) assert.ok(key in TEXT, key)
 })
 
 test('the themes and the plain script can be reached by their own addresses', async () => {
