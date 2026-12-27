@@ -1,0 +1,34 @@
+{
+  "name": "scorecade",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Scoreboards for browser games: web components, scores kept in the browser by default, and your own storage when you want it.",
+  "type": "module",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dills122/scorecade.git",
+    "directory": "packages/scorecade"
+  },
+  "homepage": "https://github.com/dills122/scorecade#readme",
+  "bugs": "https://github.com/dills122/scorecade/issues",
+  "keywords": [
+    "leaderboard",
+    "highscore",
+    "scoreboard",
+    "browser-game",
+    "game-jam",
+    "web-components"
+  ],
+  "scripts": {
+    "typecheck": "tsc -p .",
+    "test": "node --test 'test/*.test.ts'",
+    "test:browser": "node --test 'test/browser/*.test.ts'"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "esbuild": "0.28.2",
+    "playwright": "1.66.1",
+    "typescript": "7.1.2"
+  }
+}
