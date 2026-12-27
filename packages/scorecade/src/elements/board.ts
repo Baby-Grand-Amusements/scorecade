@@ -1,0 +1,261 @@
+import { type Scores, inside } from '../client.ts'
+import { PERIODS } from '../rules.ts'
+import { fill } from '../text.ts'
+import type { BoardView, Period } from '../types.ts'
+import { fade, glide, h, letGo, rankText, ScoresElement } from './dom.ts'
+
+interface Line {
+  mine: boolean
+  apart: boolean
+  rank: string
+  name: string
+  value: string
+}
+
+// <score-board board="…" period="today|week|all" rows="10" game="…">
+export class ScoreBoard extends ScoresElement {
+  static observedAttributes = ['game', 'board', 'period', 'rows']
+
+  #scores!: Scores
+  #box!: HTMLElement
+  #caption!: HTMLElement
+  #title!: HTMLElement
+  #which!: Map<string, HTMLElement>
+  #choice!: HTMLElement // tabs for the boards, in place of the title when there is no board attribute
+  #periods!: Map<Period, HTMLElement>
+  #body!: HTMLElement
+  #spare!: HTMLElement // room for the rows that aren't there, so the board keeps its size
+  #message!: HTMLElement
+  #table!: HTMLElement
+  #rows!: HTMLElement
+
+  #chosen: string | null = null // the board whose tab is on
+  #played: string[] | null = null // the run it was last chosen for
+  #drawn: string | null = null // what the rows and the message say now
+  #visible = false
+  #preparing = 0
+  #seen?: IntersectionObserver
+  #stop: (() => void) | undefined
+
+  protected build(scores: Scores) {
+    const { text } = inside(scores)
+    this.#scores = scores
+    this.#drawn = this.#chosen = null
+    const tab = (label: string, choose: () => void) =>
+      h('button', { type: 'button', class: 'tab', part: 'tab', onclick: (event: MouseEvent) => {
+        choose()
+        if (!event.detail) return
+        // Clicked rather than pressed, so the keys go back to the game.
+        ;(event.currentTarget as HTMLElement).blur()
+        letGo(this)
+      } }, label)
+    this.#which = new Map(Object.values(scores.boards).map(({ id, name }) => [id, tab(name, () => {
+      this.#chosen = id
+      this.#reopen()
+    })]))
+    this.#periods = new Map(PERIODS.map((period) => [period, tab(text[period], () => this.setAttribute('period', period))]))
+    this.#caption = h('caption', { class: 'sr' })
+    this.#body = h('tbody')
+    this.#spare = h('tfoot', { 'aria-hidden': 'true' })
+    this.#message = h('p', { class: 'quiet', part: 'message' })
+    this.#table = h('table', {}, this.#caption,
+      h('thead', { class: 'sr' }, h('tr', {}, ...[text.rank, text.player, text.score].map((label) => h('th', { scope: 'col' }, label)))),
+      this.#body, this.#spare
+    )
+    this.#rows = h('div', { class: 'rows' }, this.#table, this.#message)
+    this.#title = h('div', { class: 'title', part: 'title', 'aria-hidden': 'true' })
+    const tabs = (label: string, name: string, all: Iterable<HTMLElement>) => h('div', { class: name, part: 'tabs', role: 'group', 'aria-label': label }, ...all)
+    this.#choice = tabs(text.boards, 'tabs which', this.#which.values())
+    this.#box = this.box(h('div', { class: 'head' }, this.#title, this.#choice, tabs(text.periods, 'tabs', this.#periods.values())), this.#rows)
+    this.#check()
+  }
+
+  protected join() {
+    this.#label()
+    // Boards usually sit in a results screen that is hidden during play. Ask only while on screen.
+    if (!globalThis.IntersectionObserver) this.#visible = true
+    else {
+      this.#seen = new IntersectionObserver((entries) => {
+        this.#visible = entries.at(-1)!.isIntersecting
+        this.#open()
+      })
+      this.#seen.observe(this)
+    }
+    this.#open()
+  }
+
+  protected leave() {
+    this.#seen?.disconnect()
+    this.#visible = false
+    this.#open()
+  }
+
+  protected changed(name: string) {
+    if (name === 'board') this.#check()
+    this.#reopen()
+  }
+
+  /** Loads and draws the newest scores even while nobody can see them, for a panel that is about to show them. */
+  async prepare() {
+    if (!this.#stop && !this.isConnected) return
+    this.#preparing++
+    this.#follow()
+    this.#open()
+    await inside(this.#scores).settled(this.#id, this.#options)
+    this.#preparing--
+    this.#open()
+  }
+
+  get #id(): string {
+    const { boards } = this.#scores
+    const wanted = this.getAttribute('board') ?? this.#chosen
+    return wanted !== null && wanted in boards ? wanted : Object.keys(boards)[0]!
+  }
+  get #options() {
+    const period = this.getAttribute('period') as Period
+    const limit = Math.min(50, Math.max(1, parseInt(this.getAttribute('rows')!, 10) || 10))
+    return { period: PERIODS.includes(period) ? period : 'today' as const, limit }
+  }
+
+  #check() {
+    const id = this.getAttribute('board')
+    if (id !== null && !(id in this.#scores.boards))
+      console.warn(`Scorecade: <score-board> can't find a board called "${id}". This game has: ${Object.keys(this.#scores.boards).join(', ')}.`)
+  }
+
+  // Turns to a board the newest run counted for, unless it is on one already.
+  #follow() {
+    const { played } = inside(this.#scores)
+    if (this.#played === played) return
+    this.#played = played
+    if (this.hasAttribute('board') || played.length === 0 || played.includes(this.#id)) return
+    this.#chosen = played[0]!
+    this.#reopen()
+  }
+
+  #onChange = () => this.#follow()
+
+  // Watches the scores, or stops, whichever is due.
+  #open() {
+    const due = this.#visible || this.#preparing > 0
+    if (due === Boolean(this.#stop)) return
+    if (!due) {
+      this.#stop!()
+      this.#stop = undefined
+      return
+    }
+    this.#follow()
+    if (this.#stop) return
+    this.#waitForRows()
+    const scores = this.#scores
+    const unwatch = scores.watch(this.#id, this.#options, (view) => this.#draw(view))
+    scores.addEventListener('change', this.#onChange)
+    this.#stop = () => {
+      unwatch()
+      scores.removeEventListener('change', this.#onChange)
+    }
+  }
+
+  #reopen() {
+    // The old rows stay until the next ones are in, unless nobody can see them.
+    if (!this.#stop) this.#drawn = null
+    this.#stop?.()
+    this.#stop = undefined
+    this.#label()
+    this.#open()
+  }
+
+  #label() {
+    const { text } = inside(this.#scores)
+    const { name } = this.#scores.boards[this.#id]!
+    const { period } = this.#options
+    this.#choice.hidden = this.hasAttribute('board') || this.#which.size === 1
+    this.#title.hidden = !this.#choice.hidden
+    this.#title.textContent = name
+    this.#caption.textContent = `${name}, ${text[period]}`
+    this.#which.forEach((tab, id) => tab.setAttribute('aria-pressed', String(id === this.#id)))
+    this.#periods.forEach((tab, id) => tab.setAttribute('aria-pressed', String(id === period)))
+    this.#waitForRows()
+  }
+
+  #waitForRows() {
+    if (this.#drawn === null) {
+      this.#body.replaceChildren()
+      this.#makeRoom([])
+      this.#say([inside(this.#scores).text.loading])
+    }
+    this.#message.classList.toggle('soon', this.#drawn === null)
+    this.#rows.classList.toggle('stale', this.#drawn !== null)
+    this.#rows.setAttribute('aria-busy', 'true')
+  }
+
+  // One more than the rows, for a player who is below them, so the board never grows.
+  #makeRoom(shown: Line[]) {
+    const count = Math.max(0, this.#options.limit + 1 - shown.length)
+    this.#spare.replaceChildren(...Array.from({ length: count }, (_, index) =>
+      h('tr', { class: `spare ${index === count - 1 && !shown.some(({ apart }) => apart) ? 'apart' : ''}` },
+        ...['rank', 'name', 'value'].map((part) => h('td', { part }, '\u00a0')))
+    ))
+  }
+
+  #say(lines: string[]) {
+    this.#message.replaceChildren(...lines.flatMap((line, index) => (index ? [h('br'), line] : [line])))
+    this.#message.hidden = lines.length === 0
+  }
+
+  #draw({ rows, me, offline }: BoardView) {
+    const scores = this.#scores
+    const { text } = inside(scores)
+    const { player } = scores
+    const shown = rows.map((row) => ({ ...row, mine: row.id === player?.id, apart: false }))
+    if (player && me && !shown.some(({ mine }) => mine)) shown.push({ ...player, ...me, mine: true, apart: shown.length > 0 })
+
+    const uses = new Map<string, number>() // not an object: a player may be called "constructor"
+    for (const { name } of shown) uses.set(name.toLowerCase(), (uses.get(name.toLowerCase()) ?? 0) + 1)
+    const lines = shown.map(({ mine, apart, rank, name, tag, value }): Line => ({
+      mine, apart,
+      rank: rankText(rank),
+      name: uses.get(name.toLowerCase())! > 1 ? `${name} #${tag}` : name,
+      value: scores.format(this.#id, value)
+    }))
+    const best = scores.best(this.#id)
+    const message = offline
+      ? [text.offline, ...(best === null ? [] : [fill(text.yourBest, { score: scores.format(this.#id, best) })])]
+      : shown.length === 0 ? [text.empty] : []
+
+    this.#rows.classList.remove('stale')
+    this.#rows.removeAttribute('aria-busy')
+    const drawn = JSON.stringify([lines, message, this.#options.limit])
+    if (drawn === this.#drawn) return
+    const first = this.#drawn === null
+    this.#drawn = drawn
+    const change = () => this.#replace(lines, message)
+    if (first) change()
+    else glide(this.#box, change)
+  }
+
+  // The old rows fade out over the new ones as those fade in.
+  #replace(lines: Line[], message: string[]) {
+    const old = h('div', { class: 'ghost', 'aria-hidden': 'true' },
+      this.#message.cloneNode(true), h('table', {}, h('tfoot', {}, ...this.#body.children)))
+    const { you } = inside(this.#scores).text
+    this.#body.replaceChildren(
+      ...lines.map(({ mine, apart, rank, name, value }) =>
+        h('tr', { class: `${mine ? 'me' : ''} ${apart ? 'apart' : ''}`, part: mine ? 'row me' : 'row' },
+          h('td', { part: 'rank' }, rank),
+          h('td', { part: 'name' }, name, ...(mine ? [' ', h('span', { class: 'you' }, you)] : [])),
+          h('td', { part: 'value' }, value)
+        )
+      )
+    )
+    this.#makeRoom(lines)
+    this.#message.classList.remove('soon')
+    this.#say(message)
+    this.#rows.append(old)
+    const leaving = fade(old, 1, 0)
+    if (!leaving) return old.remove()
+    leaving.onfinish = leaving.oncancel = () => old.remove()
+    fade(this.#table)
+    fade(this.#message)
+  }
+}

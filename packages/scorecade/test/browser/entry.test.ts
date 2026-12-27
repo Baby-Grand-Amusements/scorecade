@@ -1,0 +1,478 @@
+import { after, before, test, type TestContext } from 'node:test'
+import assert from 'node:assert/strict'
+import type { Page } from 'playwright'
+import { cells, film, has, heard, type Lab, listen, openPage, spread, startLab } from '../helpers/browser.ts'
+
+let lab: Lab
+before(async () => { lab = await startLab() })
+after(() => lab?.close())
+
+const MAIN = '<main><button id="game">The game</button><score-entry></score-entry><score-board board="points"></score-board></main>'
+const DOWN = /Scorecade: storage\.\w+ failed/
+const setup = (t: TestContext, options: Partial<Parameters<typeof openPage>[2]> = {}) => openPage(t, lab, { body: MAIN, ...options })
+
+test('keys typed in the name box never reach the game', async (t) => {
+  const { page, play, input, status } = await setup(t)
+  await play({ points: 500 })
+  await input.click()
+  await listen(page)
+  for (const key of ['r', 'w', 'Space', 'ArrowLeft', 'ArrowUp', 'p', 'Enter']) await page.keyboard.press(key)
+  await has(status, "You're #1 today")
+  assert.deepEqual(await heard(page), [])
+})
+
+test('typing a name is not taken for one of the page’s own settings', async (t) => {
+  const { page, play, input } = await setup(t)
+  await play({ points: 500 })
+  await page.evaluate(() => {
+    ;(window as any).changed = 0 // the way a page listens to every slider inside it
+    document.body.addEventListener('input', () => (window as any).changed++)
+  })
+  await input.pressSequentially('Ann')
+  assert.equal(await page.evaluate(() => (window as any).changed), 0)
+})
+
+test('holding Enter to save does not leak repeats once the form closes', async (t) => {
+  const { page, play, input, status } = await setup(t)
+  await play({ points: 500 })
+  await input.fill('Ann')
+  await listen(page)
+  await page.keyboard.down('Enter')
+  await has(status, "You're #1 today")
+  await page.keyboard.down('Enter') // the browser repeats a held key
+  await page.keyboard.up('Enter')
+  await input.waitFor({ state: 'hidden' })
+  assert.deepEqual(await heard(page), [])
+})
+
+test('holding Enter on any link in the form does not leak repeats or act twice', async (t) => {
+  const { page, play, name, input, button, entry, asked } = await setup(t)
+  await play({ points: 500 })
+  await listen(page)
+  const hold = async (label: string) => {
+    await button(label).focus()
+    await page.keyboard.down('Enter')
+    await page.waitForTimeout(150) // long enough for the focus to move if the button is hidden too soon
+    await page.keyboard.down('Enter')
+    await page.waitForTimeout(150)
+    await page.keyboard.up('Enter')
+  }
+  await hold('Skip')
+  await input.waitFor({ state: 'hidden' })
+  assert.deepEqual(await heard(page), [], 'Skip')
+
+  await play({ points: 600 })
+  await name('Ann')
+  await heard(page)
+  await hold('Someone else playing?')
+  await input.waitFor()
+  assert.equal(await entry.locator('#problem').innerText(), '') // the empty form was not sent
+  await hold('Cancel')
+  await has(entry, 'Playing as Ann')
+  await hold('Change name')
+  await hold('Remove my scores')
+  await hold('Keep them')
+  await has(entry, 'Playing as Ann')
+  await hold('Change name')
+  await hold('Remove my scores')
+  await hold('Remove')
+  await has(entry, 'Your scores are removed.')
+  assert.deepEqual(await heard(page), [])
+  assert.equal(await asked('forget'), 1)
+})
+
+// macOS sends no release for Caps Lock going on, nor for a key let go while Command is down.
+const stuck: [string, (page: Page) => Promise<void>][] = [
+  ['Caps Lock', (page) => page.keyboard.down('CapsLock')],
+  ['a paste', async (page) => {
+    await page.keyboard.down('Meta')
+    await page.evaluate(() => {
+      const input = document.querySelector('score-entry')!.shadowRoot!.querySelector('input')!
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'v', code: 'KeyV', metaKey: true, bubbles: true, composed: true }))
+    })
+    await page.keyboard.up('Meta')
+  }]
+]
+for (const [what, press] of stuck)
+  test(`the form closes after Enter even though ${what} was never let go`, async (t) => {
+    const { page, play, input, status } = await setup(t)
+    await play({ points: 500 })
+    await input.fill('Ann')
+    await press(page)
+    await page.keyboard.press('Enter')
+    await has(status, "You're #1 today")
+    await input.waitFor({ state: 'hidden', timeout: 2_000 })
+  })
+
+test('tapping the form does not count as tapping the game', async (t) => {
+  const { page, play, input, button } = await setup(t)
+  await play({ points: 500 })
+  await listen(page)
+  await input.click()
+  await button('Skip').click()
+  assert.deepEqual(await heard(page), [])
+})
+
+test('Escape cancels a change of name, but only leaves the box when it is a first name', async (t) => {
+  const { page, play, input, name, entry, asked } = await setup(t)
+  const inBox = () => page.evaluate(() => document.querySelector('score-entry')!.shadowRoot!.activeElement?.tagName ?? null)
+  await play({ points: 500 })
+  await input.fill('An')
+  await listen(page)
+  await page.keyboard.press('Escape')
+  assert.equal(await inBox(), null)
+  assert.equal(await input.inputValue(), 'An') // still there, so the score isn't thrown away
+  assert.ok(await input.isVisible())
+  assert.deepEqual(await heard(page), [])
+
+  await name('Ann')
+  await entry.getByRole('button', { name: 'Change name' }).click()
+  await input.fill('Annie')
+  await page.keyboard.down('Escape')
+  await page.keyboard.down('Escape') // held
+  await page.keyboard.up('Escape')
+  await has(entry, 'Playing as Ann')
+  assert.ok(await input.isHidden())
+  await heard(page)
+
+  await entry.getByRole('button', { name: 'Someone else playing?' }).click()
+  await page.keyboard.press('Escape')
+  await has(entry, 'Playing as Ann')
+  await entry.getByRole('button', { name: 'Someone else playing?' }).click()
+  await play({ points: 700 }) // the newcomer's own run now waits for their first name
+  await input.focus()
+  await page.keyboard.press('Escape')
+  await page.waitForTimeout(50)
+  assert.ok(await input.isVisible())
+  assert.equal(await asked('rename'), 1)
+})
+
+test('Escape in the name box doesn’t close the dialog around it; elsewhere it does', async (t) => {
+  const { page, play, input } = await setup(t, { body: `<dialog>${MAIN}</dialog>` })
+  await page.evaluate(() => document.querySelector('dialog')!.showModal())
+  const open = () => page.evaluate(() => document.querySelector('dialog')!.open)
+  await play({ points: 500 })
+  await input.click()
+  await page.keyboard.press('Escape')
+  assert.equal(await open(), true)
+  await page.locator('#game').focus()
+  await page.keyboard.press('Escape')
+  assert.equal(await open(), false)
+})
+
+test('finish a run, choose a name, see the rank, and the board marks your row', async (t) => {
+  const { play, name, status, rows, rival } = await setup(t)
+  await rival('Zed', 300)
+  await play({ points: 500 })
+  await name('Ann')
+  await has(status, "You're #1 today. New best!")
+  await has(rows, 'Ann')
+  assert.deepEqual(await cells(rows), [['1', 'Ann you', '500'], ['2', 'Zed', '300']])
+  assert.equal(await rows.nth(0).getAttribute('part'), 'row me')
+  assert.equal(await rows.nth(1).getAttribute('part'), 'row')
+})
+
+test('a run on two boards names each of them; without ranks it still says it worked', async (t) => {
+  const { page, play, name, status } = await setup(t)
+  await play({ points: 500, time: 3_000 })
+  await name('Ann')
+  await has(status, 'Points: #1 today. Fastest lap: #1 today. New best!')
+  await page.evaluate(() => {
+    const { storage } = (window as any).lab
+    storage.save = async () => ({ boards: { points: {} } })
+  })
+  await play({ points: 100 })
+  await has(status, "You're on the board.")
+})
+
+test('a name the storage refuses, or the board can’t show, keeps the text and says why', async (t) => {
+  const { play, input, button, entry, asked } = await setup(t)
+  await play({ points: 500 })
+  for (const name of ['José', 'x', '12345']) {
+    await input.fill(name)
+    await button('Save').click()
+    await has(entry.getByRole('status'), 'Use 2 to 16 letters from A to Z. Spaces, - and _ are fine, and up to 6 numbers.')
+    assert.equal(await input.inputValue(), name)
+  }
+  assert.equal(await asked('rename'), 0)
+  await input.fill('rude cat')
+  await button('Save').click()
+  await has(entry.getByRole('status'), 'Try a different name.')
+  assert.equal(await input.inputValue(), 'rude cat')
+  assert.ok(await input.isVisible())
+})
+
+test('double-clicking Save asks once', async (t) => {
+  const { play, input, button, status, asked } = await setup(t)
+  await play({ points: 500 })
+  await input.fill('Ann')
+  await button('Save').dblclick()
+  await has(status, "You're #1 today")
+  assert.deepEqual([await asked('rename'), await asked('save')], [1, 1])
+})
+
+test('Skip keeps the score on this device and hides the form', async (t) => {
+  const { page, play, input, button, status, asked } = await setup(t)
+  await play({ points: 500 })
+  await button('Skip').click()
+  await input.waitFor({ state: 'hidden' })
+  await has(status, 'This score stays on this device.')
+  assert.equal(await page.evaluate(() => (window as any).scores.best('points')), 500)
+  assert.equal(await asked('save'), 0)
+})
+
+test('Someone else playing? claims a waiting run and leaves the first player’s rows alone', async (t) => {
+  const { play, name, button, rows, status, input, serverIs } = await setup(t, { expected: DOWN })
+  await play({ points: 500 })
+  await name('Ann')
+  await has(rows, 'Ann')
+  await serverIs({ fail: 'save' })
+  assert.equal((await play({ points: 900 })).status, 'waiting')
+  await has(status, 'Saved on this device. It will be sent later.')
+  await serverIs({ fail: '' })
+  await button('Someone else playing?').click()
+  await input.waitFor()
+  assert.equal(await input.inputValue(), '')
+  await name('Mia')
+  await has(status, "You're #1 today")
+  await has(rows, 'Mia')
+  assert.deepEqual(await cells(rows), [['1', 'Mia you', '900'], ['2', 'Ann', '500']])
+})
+
+test('changing your mind about Someone else playing? goes back to the first player', async (t) => {
+  const { page, play, name, button, entry, input, asked } = await setup(t)
+  const people = () => page.evaluate(() => (window as any).scores.players)
+  await play({ points: 500 })
+  await name('Ann')
+  for (const way of ['Ann', 'Cancel']) {
+    await button('Someone else playing?').click()
+    assert.ok(await button('Skip').isHidden())
+    await button(way).click()
+    await has(entry, 'Playing as Ann')
+    assert.ok(await input.isHidden())
+    assert.deepEqual(await people(), [{ name: 'Ann', active: true }], way)
+  }
+  assert.equal(await asked('rename'), 1)
+})
+
+test('once someone else has played, Skip keeps only their run off the board', async (t) => {
+  const { page, play, name, button, input, status, asked } = await setup(t)
+  await play({ points: 500 })
+  await name('Ann')
+  await button('Someone else playing?').click()
+  await play({ points: 700 }) // played on without choosing a name
+  await button('Skip').click()
+  await input.waitFor({ state: 'hidden' })
+  await has(status, 'this device')
+  assert.equal(await asked('save'), 1)
+  assert.equal(await page.evaluate(() => (window as any).scores.player), null)
+})
+
+test('someone else can take over while the last score is still being sent', async (t) => {
+  const { play, name, button, input, status, serverIs } = await setup(t)
+  await play({ points: 500 })
+  await name('Ann')
+  await has(status, "You're #1 today")
+  await serverIs({ delay: 500 })
+  const slow = play({ points: 600 })
+  await has(status, 'Sending your score…')
+  await button('Someone else playing?').click()
+  await play({ points: 700 })
+  await slow
+  await button('Skip').click()
+  await input.waitFor({ state: 'hidden' })
+  await has(status, 'this device')
+})
+
+test('Change name renames existing rows', async (t) => {
+  const { play, name, button, input, rows } = await setup(t)
+  await play({ points: 500 })
+  await name('Ann')
+  await has(rows, 'Ann')
+  await button('Change name').click()
+  assert.equal(await input.inputValue(), 'Ann')
+  await name('Annie')
+  await has(rows, 'Annie')
+  assert.deepEqual(await cells(rows), [['1', 'Annie you', '500']])
+})
+
+test('Remove my scores asks first, then clears them', async (t) => {
+  const { play, name, button, entry, board, rows, asked } = await setup(t)
+  await play({ points: 500 })
+  await name('Ann')
+  await has(rows, 'Ann')
+  await button('Change name').click()
+  await button('Remove my scores').click()
+  await button('Keep them').click()
+  assert.equal(await asked('forget'), 0)
+  await button('Change name').click()
+  await button('Remove my scores').click()
+  await has(entry, 'Remove your name and all your scores?')
+  await button('Remove').click()
+  await has(entry.getByRole('status'), 'Your scores are removed.')
+  await has(board, 'No scores yet. Be the first!')
+  assert.equal(await rows.count(), 0)
+})
+
+test('a storage that can’t remove scores doesn’t offer to, and names that stay here say so', async (t) => {
+  const minimal = await setup(t, { storage: '{ save: lab.storage.save, top: lab.storage.top, onDevice: true }' })
+  await minimal.play({ points: 500 })
+  await has(minimal.entry, 'Names stay on this device.')
+  await minimal.name('Ann')
+  await minimal.button('Change name').click()
+  assert.ok(await minimal.button('Someone else playing?').isVisible())
+  assert.ok(await minimal.button('Remove my scores').isHidden())
+
+  const full = await setup(t)
+  await full.play({ points: 500 })
+  await has(full.entry, "Everyone can see this. Don't use your full name.")
+})
+
+test('any wording can be changed', async (t) => {
+  const { play, entry, name, status } = await setup(t, {
+    options: `boards: { points: { name: 'Punkte' } }, text: { askName: 'Auf die Liste?', nameLabel: 'Dein Name', rankToday: 'Heute Platz {rank}.', newBest: 'Rekord!', save: 'Save' }`
+  })
+  await play({ points: 500 })
+  await has(entry, 'Auf die Liste?')
+  await entry.getByLabel('Dein Name').waitFor()
+  await name('Ann')
+  await has(status, 'Heute Platz 1. Rekord!')
+})
+
+test('nothing takes focus when it appears', async (t) => {
+  const { page, play, input } = await setup(t)
+  await page.locator('#game').focus()
+  await play({ points: 500 })
+  await input.waitFor()
+  await page.waitForTimeout(100)
+  assert.equal(await page.evaluate(() => document.activeElement!.id), 'game')
+})
+
+test('typing carries on undisturbed while scores update in the background', async (t) => {
+  const { page, play, input, open } = await setup(t)
+  await play({ points: 500 })
+  await input.click()
+  await page.keyboard.type('An')
+  const other = await open()
+  await play({ points: 600 }, other)
+  await other.locator('score-entry').getByRole('textbox').fill('Zed')
+  await play({ points: 700 })
+  await page.keyboard.type('n')
+  assert.equal(await input.inputValue(), 'Ann')
+})
+
+test('keyboard only: tabs, form and links are reachable, with visible focus', { skip: process.env.BROWSER === 'webkit' && 'Safari only tabs to buttons when macOS is told to' }, async (t) => {
+  const { page, play, input } = await setup(t)
+  await play({ points: 500 })
+  await input.waitFor()
+  const reached: { name: string; visible: boolean }[] = []
+  for (let i = 0; i < 12; i++) {
+    await page.keyboard.press('Tab')
+    const found = await page.evaluate(() => {
+      const inner = document.activeElement?.shadowRoot?.activeElement as HTMLElement | null | undefined
+      if (!inner) return null
+      const { outlineStyle, outlineWidth } = getComputedStyle(inner)
+      return { name: (inner.innerText || inner.tagName).trim(), visible: outlineStyle !== 'none' && parseFloat(outlineWidth) >= 2 }
+    })
+    if (found) reached.push(found)
+  }
+  const names = reached.map(({ name }) => name)
+  for (const name of ['INPUT', 'Save', 'Skip', 'Today', 'Week', 'All time']) assert.ok(names.includes(name), `${name} in ${names}`)
+  assert.ok(reached.every(({ visible }) => visible))
+})
+
+test('on a touch screen the name box is big enough that tapping it doesn’t zoom the page', async (t) => {
+  const css = 'score-entry { --score-size: 11px }'
+  const size = async (phone: boolean) => {
+    const { play, input } = await setup(t, { css, phone, viewport: { width: 390, height: 800 } })
+    await play({ points: 500 })
+    return input.evaluate((element) => getComputedStyle(element).fontSize)
+  }
+  assert.equal(await size(true), '16px')
+  assert.equal(await size(false), '11px')
+})
+
+test('the box can be selected and tapped even where the page turns that off', async (t) => {
+  const { play, input } = await setup(t, { css: 'html, body, score-entry { -webkit-user-select: none; user-select: none; touch-action: none }' })
+  await play({ points: 500 })
+  const style = await input.evaluate((element) => {
+    const style = getComputedStyle(element)
+    return [style.getPropertyValue('user-select') || style.getPropertyValue('-webkit-user-select'), style.touchAction]
+  })
+  assert.deepEqual(style, ['text', 'auto'])
+})
+
+test('the name box glides to its new size, unless the player asked for less motion', async (t) => {
+  const { page, play, name, button, input, status } = await setup(t)
+  const sizes = async (act: () => Promise<void>) => {
+    const stop = await film(page, 'score-entry')
+    await act()
+    await page.waitForTimeout(350)
+    return new Set((await stop()).map(({ height }) => height)).size
+  }
+  await play({ points: 500 })
+  assert.ok((await sizes(() => name('Ann'))) >= 4)
+  await has(status, "You're #1 today")
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  assert.equal(await sizes(async () => {
+    await button('Change name').click()
+    await input.waitFor()
+  }), 2)
+})
+
+test('a name box that opens along with the results is its full size from the start', async (t) => {
+  const { page } = await setup(t, { body: '<main></main>' })
+  const stop = await film(page, '#new')
+  await page.evaluate(() => {
+    ;(window as any).play({ points: 500 })
+    const entry = document.createElement('score-entry')
+    entry.id = 'new'
+    document.querySelector('main')!.prepend(entry)
+  })
+  await page.locator('#new').getByRole('textbox').waitFor()
+  await page.waitForTimeout(300)
+  const frames = (await stop()).filter(({ message }) => message.startsWith('Nice run!'))
+  assert.ok(frames.length > 5)
+  assert.ok(spread(frames) < 1, `the box changed size by ${spread(frames)}px`)
+})
+
+test('“Sending your score…” shows only when the answer is slow to come', async (t) => {
+  const { page, play, name, status, serverIs } = await setup(t)
+  await play({ points: 500 })
+  await name('Ann')
+  await has(status, "You're #1 today")
+  const sending = async (delay: number, value: number) => {
+    await serverIs({ delay })
+    const stop = await film(page, 'score-entry')
+    await play({ points: value })
+    await page.waitForTimeout(delay + 300)
+    const frames = await stop()
+    assert.ok(spread(frames) < 1, `the box changed size by ${spread(frames)}px`)
+    return Math.max(0, ...frames.filter(({ message }) => message.startsWith('Sending')).map(({ messageShown }) => messageShown))
+  }
+  assert.ok((await sending(60, 600)) < 0.05)
+  assert.ok((await sending(900, 700)) > 0.95)
+})
+
+test('trying another refused name keeps the message in place while it is checked', async (t) => {
+  const { page, play, entry, input, button, serverIs } = await setup(t)
+  await play({ points: 500 })
+  await input.fill('rude')
+  await button('Save').click()
+  await has(entry, 'Try a different name.')
+  await page.waitForTimeout(300)
+  await serverIs({ delay: 200 })
+  const stop = await film(page, 'score-entry')
+  await input.fill('rude too')
+  await button('Save').click()
+  await page.waitForTimeout(600)
+  const frames = await stop()
+  assert.ok(spread(frames) < 1, `the box changed size by ${spread(frames)}px`)
+})
+
+test('results are announced through a polite live region', async (t) => {
+  const { play, status } = await setup(t)
+  assert.equal(await status.getAttribute('aria-live'), 'polite')
+  await play({ points: 500 })
+  await has(status, 'Nice run! Want it on the board?')
+})
