@@ -1,0 +1,43 @@
+{
+  "name": "@scorecade/service",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Shared scoreboards for browser games: a scoring service that runs anywhere, on your own database.",
+  "type": "module",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dills122/scorecade.git",
+    "directory": "packages/service"
+  },
+  "homepage": "https://github.com/dills122/scorecade/tree/main/packages/service#readme",
+  "bugs": "https://github.com/dills122/scorecade/issues",
+  "keywords": [
+    "leaderboard",
+    "highscore",
+    "scoreboard",
+    "browser-game",
+    "sqlite",
+    "self-hosted"
+  ],
+  "engines": {
+    "node": ">=22.19"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "typecheck": "tsc -p .",
+    "test": "node --test 'test/*.test.ts'"
+  },
+  "dependencies": {
+    "obscenity": "0.4.6"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "esbuild": "0.28.2",
+    "miniflare": "5.20261217.1",
+    "playwright": "1.66.1",
+    "typescript": "7.1.2"
+  }
+}
