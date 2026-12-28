@@ -28,6 +28,10 @@ form, .links, .sure, form > * + *, .sure > * + * { margin-top: calc(var(--score-
 .quiet, .you, th { color: var(--score-muted, #5b5b66) }
 .small, .you { font-size: .85em }
 label { display: block }
+/* What is wrong with a name takes the place of the rule, so that nothing moves. */
+.note { display: grid }
+.note > * { grid-area: 1 / 1 }
+:not(:empty) + #rule { visibility: hidden }
 button, input { font: inherit; letter-spacing: inherit; border-radius: calc(var(--score-radius, 8px) * .75) }
 button { cursor: pointer; touch-action: manipulation }
 input {

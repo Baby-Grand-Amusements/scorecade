@@ -47,6 +47,8 @@ interface Seen {
   width: number
   height: number
   own_top: number
+  board_top: number
+  form: boolean
   moving: number
 }
 
@@ -86,7 +88,9 @@ async function record(page: Page): Promise<() => Promise<Seen[]>> {
         message: shows(message) ? message!.textContent! : '',
         width: box.width,
         height: box.height,
-        own_top: own!.getBoundingClientRect().top,
+        own_top: own?.getBoundingClientRect().top ?? 0,
+        board_top: board?.getBoundingClientRect().top ?? 0,
+        form: shows(entry?.shadowRoot?.querySelector('form')),
         moving: [panel, entry, board].reduce((sum, element) => sum + (element?.shadowRoot?.getAnimations().length ?? 0), 0)
       })
     }
@@ -517,6 +521,164 @@ test('beside the board too, the name form only makes the panel taller, smoothly,
   assert.ok(new Set(heights.map(Math.round)).size > 3, `it jumps: ${[...new Set(heights)]}`)
 })
 
+test('the board stays where it is while a name is refused, saved and changed', async (t) => {
+  const { page, play, entry, input, button } = await setup(t, { body: `<div style="width: 340px"><score-panel layout="stack">${OWN}</score-panel></div>`, css: LOOK })
+  await play({ points: 500 })
+  await page.waitForTimeout(200)
+  const stop = await record(page)
+  await input.fill('Zoë')
+  await input.press('Enter')
+  await has(entry, 'letters from A to Z')
+  await page.waitForTimeout(300)
+  await input.fill('Zoe')
+  await input.press('Enter')
+  await has(entry, 'Playing as Zoe')
+  await page.waitForTimeout(300)
+  await button('Change name').click()
+  await page.waitForTimeout(300)
+  await input.fill('!')
+  await input.press('Enter')
+  await has(entry, 'letters from A to Z')
+  await page.waitForTimeout(300)
+  const frames = await stop()
+  assert.deepEqual([...new Set(frames.map(({ board_top }) => Math.round(board_top * 10)))].length, 1, String([...new Set(frames.map(({ board_top }) => board_top))]))
+  assert.equal(sizes(frames).length, 1, String(sizes(frames)))
+})
+
+test('the new row, the rank and the closing form arrive in the same frame', async (t) => {
+  for (const [delay, held] of [[0, 0], [0, 120], [60, 0], [60, 120]] as const) {
+    const { page, play, entry, input, serverIs } = await setup(t, { body: `<score-panel>${OWN}</score-panel>`, css: LOOK })
+    await play({ points: 500 })
+    await page.waitForTimeout(200)
+    await serverIs({ delay })
+    await input.fill('Ann')
+    const stop = await record(page)
+    await page.waitForTimeout(100) // it may take less than a frame from here
+    await page.keyboard.down('Enter')
+    await page.waitForTimeout(held)
+    await page.keyboard.up('Enter')
+    await has(entry, 'Playing as Ann')
+    await page.waitForTimeout(500)
+    const seen = (await stop()).map(({ rows, says, form }) => `${rows.includes('Ann') ? 'row' : '-'} ${says.includes('#1 today') ? 'rank' : '-'} ${form ? 'form' : '-'}`)
+    assert.deepEqual([...new Set(seen)], ['- - form', 'row rank -'], `answers after ${delay} ms, key held for ${held}`)
+  }
+})
+
+test('the board and the form don’t wait for each other for long', async (t) => {
+  const { page, play, entry, input, serverIs } = await setup(t, { body: `<score-panel>${OWN}</score-panel>`, css: LOOK })
+  await play({ points: 500 })
+  await input.fill('Ann')
+  await serverIs({ delay: 1500 })
+  await input.press('Enter')
+  await has(entry, 'Playing as Ann') // the name took 1.5 seconds. The score takes as long again, and so does the board
+  const early = await page.evaluate(() => (window as any).scores.latest.status)
+  assert.equal(early, 'waiting')
+  await has(entry, "You're #1 today")
+})
+
+test('rows that stay the same don’t flicker when another one comes in, or when the period changes', async (t) => {
+  const { page, play, entry, input, rival, board } = await setup(t, { body: `<score-panel hidden>${OWN}</score-panel>`, css: LOOK })
+  await rival('Bart', 900)
+  await rival('Cass', 800)
+  await play({ points: 500 })
+  await page.evaluate(() => { document.querySelector('score-panel')!.hidden = false })
+  await has(board, 'Cass')
+  await page.waitForTimeout(400)
+  await page.evaluate(() => {
+    const rows = document.querySelector('score-panel')!.shadowRoot!.querySelector('score-board')!.shadowRoot!.querySelector('tbody')!
+    const seen: number[][] = ((window as any).seen = [])
+    const look = () => {
+      seen.push([...rows.children].map((row) => {
+        let shown = 1
+        for (let element: Element | null = row; element; element = element.parentElement) shown *= Number(getComputedStyle(element).opacity)
+        return shown
+      }))
+      requestAnimationFrame(look)
+    }
+    look()
+  })
+  await input.fill('Ann')
+  await page.keyboard.press('Enter')
+  await has(entry, 'Playing as Ann')
+  await page.waitForTimeout(300)
+  await board.getByRole('button', { name: 'Week' }).click()
+  await page.waitForTimeout(300)
+  const seen = await page.evaluate(() => (window as any).seen as number[][])
+  assert.equal(Math.min(...seen.flatMap(([first, second]) => [first!, second!])), 1)
+  const mine = seen.flatMap(([,, third]) => third ?? [])
+  assert.ok(Math.min(...mine) < 1 && mine.at(-1) === 1, `the new one fades in: ${mine}`)
+})
+
+test('playing as someone else brings their row along in the same frame', async (t) => {
+  const { page, play, entry, button, known, serverIs } = await setup(t, { body: `<score-panel>${OWN}</score-panel>`, css: LOOK })
+  await known()
+  await page.evaluate(() => (window as any).scores.newPlayer())
+  await play({ points: 600 })
+  await serverIs({ delay: 60 })
+  await page.waitForTimeout(200)
+  const stop = await record(page)
+  await button('Ann').click()
+  await has(entry, 'Playing as Ann')
+  await page.waitForTimeout(300)
+  const seen = (await stop()).map(({ rows, form }) => `${rows.includes('600') ? 'row' : '-'} ${form ? 'form' : '-'}`)
+  assert.deepEqual([...new Set(seen)], ['- form', 'row -'])
+})
+
+test('a round without a score leaves no hole where nobody can give a name', async (t) => {
+  const { page, play } = await setup(t, { body: `<score-panel hidden></score-panel>`, css: LOOK })
+  const show = (hidden: boolean) => page.evaluate((hidden) => { document.querySelector('score-panel')!.hidden = hidden }, hidden)
+  const height = () => page.evaluate(() => document.querySelector('score-panel')!.offsetHeight)
+  await page.evaluate(() => (window as any).scores.start().finish({}))
+  await show(false)
+  await page.waitForTimeout(100)
+  const lost = await height()
+  await show(true)
+  await page.waitForTimeout(100)
+  await play({ points: 500 })
+  await show(false)
+  await page.waitForTimeout(100)
+  assert.ok(await height() > lost + 100, `${lost} and ${await height()}`)
+})
+
+test('a form that a game stretches doesn’t make the panel taller each round', async (t) => {
+  const css = `${LOOK} score-panel { --score-size: 18px; --score-gap: 11.25px } score-panel::part(scores) { display: grid; grid-template-rows: 1fr auto }`
+  const { page, play, known } = await setup(t, { body: `<div style="width: 340px"><score-panel layout="stack">${OWN}</score-panel></div>`, css })
+  await known()
+  const heights: number[] = []
+  for (const points of [600, 700, 800, 900]) {
+    await page.evaluate(() => { document.querySelector('score-panel')!.hidden = true })
+    await page.waitForTimeout(50)
+    await play({ points })
+    await page.evaluate(() => { document.querySelector('score-panel')!.hidden = false })
+    await page.waitForTimeout(300)
+    heights.push((await place(page)).panel.height)
+  }
+  assert.equal(new Set(heights).size, 1, String(heights))
+})
+
+test('a finger still down from play doesn’t press what comes up under it', async (t) => {
+  if (process.env.BROWSER === 'webkit') return t.skip('Only Chromium can be told to hold a finger down')
+  const { page, play, open, entry, button } = await setup(t, { phone: true, viewport: { width: 390, height: 844 } })
+  await play({ points: 500 })
+  await open()
+  const box = (await button('Skip').boundingBox())!
+  await page.evaluate(() => document.querySelector('dialog')!.close())
+  const finger = await page.context().newCDPSession(page)
+  const touch = (type: string, touchPoints: object[]) => finger.send('Input.dispatchTouchEvent', { type, touchPoints } as any)
+  const at = [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }]
+  await touch('touchStart', at)
+  await play({ points: 600 })
+  await open()
+  await page.waitForTimeout(100)
+  await touch('touchEnd', [])
+  await page.waitForTimeout(100)
+  assert.ok(await button('Skip').isVisible(), 'it was not skipped')
+  await touch('touchStart', at)
+  await touch('touchEnd', [])
+  await button('Skip').waitFor({ state: 'hidden' })
+  assert.equal(await entry.getByRole('textbox').isVisible(), false)
+})
+
 test('on a short, narrow screen everything scrolls together, and nothing slides over anything else', async (t) => {
   const { page, play, open, panel } = await setup(t, { viewport: { width: 360, height: 400 } })
   await play({ points: 500 })
@@ -723,7 +885,7 @@ test('it never takes the keyboard uninvited', async (t) => {
 })
 
 test('Enter still means “Play again”: once, and only after the name is saved', async (t) => {
-  const { page, play, open, input, focused } = await setup(t)
+  const { page, play, open, input, entry, focused } = await setup(t)
   await page.evaluate(() => {
     ;(window as any).rounds = 0
     document.querySelector('#again')!.addEventListener('click', () => {
@@ -736,10 +898,10 @@ test('Enter still means “Play again”: once, and only after the name is saved
   await open()
   await input.fill('Ann')
   await page.keyboard.down('Enter')
-  await page.waitForFunction(() => (window as any).scores.latest.status === 'saved')
+  await page.waitForTimeout(100)
   await page.keyboard.down('Enter') // held
   await page.keyboard.up('Enter')
-  await page.waitForTimeout(100)
+  await has(entry, "You're #1 today")
   assert.deepEqual([await rounds(), await focused()], [0, 'again'])
   await page.keyboard.press('Enter')
   assert.equal(await rounds(), 1)
@@ -828,6 +990,14 @@ test('variables and parts restyle everything inside it', async (t) => {
   await known()
   await open()
   assert.equal(await style(board.locator('tbody td').last(), 'letter-spacing'), '4px')
+})
+
+test('the frames around the form and the board can be styled apart, or together', async (t) => {
+  const css = `${LOOK} score-panel::part(box) { border-top-width: 7px } score-panel::part(form-box) { border-left-width: 3px } score-panel::part(board-box) { border-left-width: 5px }`
+  const { play, entry, board } = await setup(t, { body: `<score-panel>${OWN}</score-panel>`, css })
+  await play({ points: 500 })
+  const borders = (of: typeof entry) => of.locator('.box').evaluate((box) => { const { borderTopWidth, borderLeftWidth } = getComputedStyle(box); return [borderTopWidth, borderLeftWidth] })
+  assert.deepEqual([await borders(entry), await borders(board)], [['7px', '3px'], ['7px', '5px']])
 })
 
 test('a panel that names its game works however it gets on the page', async (t) => {

@@ -40,15 +40,18 @@ export function glide(box: Element, change: () => void) {
   box.animate({ height: [before, after], overflow: ['clip', 'clip'] }, { duration: 180, easing: 'ease-out' })
 }
 
+// To the fraction of a pixel, because rounding it could change what it was measured for.
+export const tall = (box: Element) => parseFloat(getComputedStyle(box).height)
+
 // How tall a box is by itself, or would be after a change, without the change ever being seen.
 export function heightOf(box: HTMLElement, change: (copy: HTMLElement) => void = () => {}): number {
   const copy = box.cloneNode(true) as HTMLElement
   copy.style.cssText = `position:absolute;visibility:hidden;width:${getComputedStyle(box).width}`
   change(copy)
   box.after(copy)
-  const { offsetHeight } = copy
+  const height = tall(copy)
   copy.remove()
-  return offsetHeight
+  return height
 }
 
 // Most games listen for keys and taps on the window. Anything meant for the scores stops here.

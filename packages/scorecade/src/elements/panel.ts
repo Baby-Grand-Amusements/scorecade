@@ -1,6 +1,6 @@
 import { type Scores, type View, inside, soon } from '../client.ts'
 import type { ScoreBoard } from './board.ts'
-import { h, keepInside, ScoresElement } from './dom.ts'
+import { h, keepInside, ScoresElement, tall } from './dom.ts'
 import type { ScoreEntry } from './entry.ts'
 
 // How wide it is never depends on what is in it, or it would change along with the rows. A dialog that is as big
@@ -44,7 +44,9 @@ export class ScorePanel extends ScoresElement {
   #size = new ResizeObserver((changes) => this.#resized(changes.every(({ target }) => target === this.#entry)))
   #width = 0
   #height = 0 // of the scores, the most they needed since they got this width
+  #room = 0 // of that, for the name form
   #key = '' // the last one pressed while it was on screen
+  #touched = false // a tap or click has begun in it while it was on screen
 
   connectedCallback() {
     if (!this.#panel) {
@@ -57,6 +59,12 @@ export class ScorePanel extends ScoresElement {
       this.addEventListener('keydown', this.#onKey, true)
       this.addEventListener('keypress', this.#onKey, true)
       this.addEventListener('keyup', this.#onKey, true)
+      this.addEventListener('pointerdown', () => { this.#touched = true }, true)
+      this.addEventListener('click', (event) => {
+        if (!event.detail || this.#touched) return // the keyboard's clicks have no number
+        event.preventDefault()
+        event.stopPropagation()
+      }, true)
       this.#fit()
     }
     this.#size.observe(this.#strip)
@@ -72,7 +80,8 @@ export class ScorePanel extends ScoresElement {
   }
 
   // A round may end on Enter or Space, and the results may open before that press is over. It would go on to
-  // press "Play again", and nobody would see them. So a press only counts here if it began here.
+  // press "Play again", and nobody would see them. So a press only counts here if it began here. The same goes for
+  // a finger that is still down.
   #onKey = (event: KeyboardEvent) => {
     const { key, type, repeat } = event
     if (type === 'keydown' && !repeat) this.#key = key
@@ -80,8 +89,8 @@ export class ScorePanel extends ScoresElement {
   }
 
   protected build(scores: Scores) {
-    this.#entry = h('score-entry', { exportparts: 'box, message, form, input, button, link' }) as ScoreEntry
-    this.#board = h('score-board', { exportparts: 'box, message, title, tabs, tab, row, me, rank, name, value' }) as ScoreBoard
+    this.#entry = h('score-entry', { exportparts: 'box, box: form-box, message, form, input, button, link' }) as ScoreEntry
+    this.#board = h('score-board', { exportparts: 'box, box: board-box, message, title, tabs, tab, row, me, rank, name, value' }) as ScoreBoard
     this.#entry.scores = this.#board.scores = scores
     SETTINGS.forEach((name) => this.changed(name))
     this.#scores.replaceChildren(this.#entry, this.#board)
@@ -136,28 +145,40 @@ export class ScorePanel extends ScoresElement {
     this.#own.hidden = !this.childElementCount && !this.textContent!.trim()
   }
 
+  // Being told of a change that it made itself is something browsers report as an error, so it looks away.
+  #give(room: string) {
+    const entry = this.#entry
+    if (entry.style.minHeight === room) return
+    this.#size.unobserve(entry)
+    entry.style.minHeight = room
+    requestAnimationFrame(() => entry.isConnected && this.#size.observe(entry))
+  }
+
   // Told before anything is painted.
   #resized(onlyEntry: boolean) {
     const rendered = this.getClientRects().length > 0
     const appeared = rendered && !this.#rendered
     this.#rendered = rendered
-    if (!rendered) this.#key = ''
+    if (!rendered) {
+      this.#key = ''
+      this.#touched = false
+    }
     const width = this.offsetWidth
     this.#panel!.classList.toggle('wide', width >= Math.max(560, 35 * parseFloat(getComputedStyle(this.#strip).fontSize)))
-    if (width !== this.#width) this.#height = 0 // also when it closes
+    if (width !== this.#width) this.#height = this.#room = 0 // also when it closes
     this.#width = width
-    // As tall as with the name form open, so that nothing moves when that closes. The board fills what is left.
-    // The names of others on this browser may need more, and then it stays that tall. While it is on screen, that
-    // is the only reason to change: a longer message has room where the form was.
+    // The form always has the room it needs when it is open, so that nothing moves when it closes. The names of
+    // others on this browser may need more, and then it keeps that. While it is on screen, that is the only reason
+    // to change: a longer message has room where the form was.
     if (this.#board?.offsetHeight) {
       const { rowGap, flexDirection } = getComputedStyle(this.#scores)
       const row = flexDirection.startsWith('row')
-      // Beside the board it is stretched, so the smaller one is right, also while it grows. To the fraction of a
-      // pixel, because rounding would change its size again.
-      const now = row ? Math.min(this.#entry.ownHeight(), parseFloat(getComputedStyle(this.#entry).height)) : this.#entry.offsetHeight
-      const entry = Math.max(onlyEntry && this.#height ? 0 : this.#entry.fullHeight(), now)
+      // It has more room than it needs now, so its own height counts, or less than that while it grows.
+      const now = Math.min(this.#entry.ownHeight(), tall(this.#entry))
+      this.#room = Math.max(this.#room, onlyEntry && this.#room ? 0 : this.#entry.fullHeight(), now)
       const board = this.#board.fullHeight()
-      this.#height = Math.max(this.#height, row ? Math.max(entry, board) : Math.ceil(entry + (parseFloat(rowGap) || 0) + board))
+      this.#height = Math.max(this.#height, row ? Math.max(this.#room, board) : this.#room + (parseFloat(rowGap) || 0) + board)
+      this.#give(row ? '' : `${this.#room}px`)
       this.#scores.style.minHeight = `${this.#height}px`
     }
     if (appeared && !this.hasAttribute('waiting')) this.#focusOwn(true)
