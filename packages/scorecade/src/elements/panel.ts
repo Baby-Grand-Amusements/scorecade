@@ -1,7 +1,22 @@
 import { type Scores, type View, inside, soon } from '../client.ts'
 import type { ScoreBoard } from './board.ts'
-import { h, keepInside, ScoresElement } from './dom.ts'
+import { h, keepInside, move, ScoresElement, tall } from './dom.ts'
 import type { ScoreEntry } from './entry.ts'
+
+// Counts every press of a finger or a mouse, and those that aren't over. From the start and before anything else
+// hears of them, because one may begin while no panel is on the page, and a game may keep it to itself.
+const CLICK_MS = 1_000 // a click comes after the release, on some phones a third of a second
+let presses = 0
+let down = 0
+let over = -Infinity // when one last began or ended
+const lately = () => (down || performance.now() - over < CLICK_MS ? presses : -1)
+for (const name of ['pointerdown', 'pointerup', 'pointercancel'] as const)
+  globalThis.window?.addEventListener(name, ({ type }) => {
+    over = performance.now()
+    if (type !== 'pointerdown' && down) return void down--
+    presses++ // also if a game kept its start to itself
+    if (type === 'pointerdown') down++
+  }, true)
 
 // How wide it is never depends on what is in it, or it would change along with the rows. A dialog that is as big
 // as its content is told what it would like instead. Most boxes that centre something won't go below that, so it
@@ -16,8 +31,9 @@ const css = `
 .own { align-self: start }
 .scores { display: flex; flex-direction: column; gap: var(--score-gap, 12px) }
 .scores > * { width: 100%; min-width: 0 } /* half each, if a game puts them in a row */
+.empty { position: absolute; pointer-events: none } /* and then the board gets all of it */
 score-board { flex: 1 1 auto }
-.strip { font-size: var(--score-size, 16px) }
+.strip { font-size: var(--score-size, 16px); height: 1em; margin-bottom: -1em }
 [hidden] + .scores { grid-column: 1 / -1 }
 :host([layout=side]) .both, :host(:not([layout=stack])) .wide.both { grid-template-columns: 1fr 1fr }
 /* Stays in view while the scores scroll beside it. Below it, they would scroll through it. */
@@ -35,7 +51,7 @@ export class ScorePanel extends ScoresElement {
 
   #panel: HTMLElement | undefined
   #own = h('div', { class: 'own', part: 'content' }, h('slot', { onslotchange: () => this.#fit() }))
-  #strip!: HTMLElement // as wide as the panel but without a height, since #resized changes the panel's own. Its letters are the scores'
+  #strip!: HTMLElement // as wide as the panel and as tall as the scores' letters. #resized changes the panel's own height
   #scores!: HTMLElement
   #entry!: ScoreEntry
   #board!: ScoreBoard
@@ -44,7 +60,10 @@ export class ScorePanel extends ScoresElement {
   #size = new ResizeObserver((changes) => this.#resized(changes.every(({ target }) => target === this.#entry)))
   #width = 0
   #height = 0 // of the scores, the most they needed since they got this width
+  #room = 0 // of that, for the name form
+  #here = false // the name form has had something to say since then
   #key = '' // the last one pressed while it was on screen
+  #late = -1 // the press that it appeared during, or right after
 
   connectedCallback() {
     if (!this.#panel) {
@@ -57,6 +76,12 @@ export class ScorePanel extends ScoresElement {
       this.addEventListener('keydown', this.#onKey, true)
       this.addEventListener('keypress', this.#onKey, true)
       this.addEventListener('keyup', this.#onKey, true)
+      for (const type of ['mousedown', 'click'] as const) this.addEventListener(type, (event) => {
+        if (!this.#rendered && this.getClientRects().length) this.#late = lately() // the click came before #resized
+        if (!event.detail || this.#late !== presses) return // the keyboard's clicks have no number
+        event.preventDefault()
+        event.stopPropagation()
+      }, true)
       this.#fit()
     }
     this.#size.observe(this.#strip)
@@ -72,7 +97,8 @@ export class ScorePanel extends ScoresElement {
   }
 
   // A round may end on Enter or Space, and the results may open before that press is over. It would go on to
-  // press "Play again", and nobody would see them. So a press only counts here if it began here.
+  // press "Play again", and nobody would see them. So a press only counts here if it began here. The same goes for
+  // a finger that is still down.
   #onKey = (event: KeyboardEvent) => {
     const { key, type, repeat } = event
     if (type === 'keydown' && !repeat) this.#key = key
@@ -80,8 +106,8 @@ export class ScorePanel extends ScoresElement {
   }
 
   protected build(scores: Scores) {
-    this.#entry = h('score-entry', { exportparts: 'box, message, form, input, button, link' }) as ScoreEntry
-    this.#board = h('score-board', { exportparts: 'box, message, title, tabs, tab, row, me, rank, name, value' }) as ScoreBoard
+    this.#entry = h('score-entry', { exportparts: 'box, box: form-box, message, form, input, button, link' }) as ScoreEntry
+    this.#board = h('score-board', { exportparts: 'box, box: board-box, message, title, tabs, tab, row, me, rank, name, value' }) as ScoreBoard
     this.#entry.scores = this.#board.scores = scores
     SETTINGS.forEach((name) => this.changed(name))
     this.#scores.replaceChildren(this.#entry, this.#board)
@@ -128,7 +154,7 @@ export class ScorePanel extends ScoresElement {
     const hold = coming && !this.hasAttribute('no-scores') && (held || !this.#rendered)
     if (hold === held) return
     this.toggleAttribute('waiting', hold)
-    if (!hold && this.#rendered) this.#focusOwn(true)
+    if (!hold && this.#rendered) this.#seen()
   }
 
   // A game that draws its results on a canvas has nothing to put here, so it gets no room either.
@@ -144,20 +170,58 @@ export class ScorePanel extends ScoresElement {
     if (!rendered) this.#key = ''
     const width = this.offsetWidth
     this.#panel!.classList.toggle('wide', width >= Math.max(560, 35 * parseFloat(getComputedStyle(this.#strip).fontSize)))
-    if (width !== this.#width) this.#height = 0 // also when it closes
-    this.#width = width
-    // As tall as with the name form open, so that nothing moves when that closes. The board fills what is left.
-    // The names of others on this browser may need more, and then it stays that tall. While it is on screen, that
-    // is the only reason to change: a longer message has room where the form was.
-    if (this.#board?.offsetHeight) {
-      const { rowGap, flexDirection } = getComputedStyle(this.#scores)
-      const row = flexDirection.startsWith('row')
-      const entry = Math.max(onlyEntry && this.#height ? 0 : this.#entry.fullHeight(), row ? 0 : this.#entry.offsetHeight)
-      const board = this.#board.fullHeight()
-      this.#height = Math.max(this.#height, Math.ceil(row ? Math.max(entry, board) : entry + (parseFloat(rowGap) || 0) + board))
-      this.#scores.style.minHeight = `${this.#height}px`
+    const list = this.#board?.offsetHeight
+    // It opens, or turns, or only now shows the scores.
+    if (appeared || !list || width !== this.#width) {
+      this.#height = this.#room = 0
+      this.#here = false
     }
-    if (appeared && !this.hasAttribute('waiting')) this.#focusOwn(true)
+    this.#width = width
+    // The form always has the room it needs when it is open, so that nothing moves when it closes. The names of
+    // others on this browser may need more, and then it keeps that. While it is on screen, that is the only reason
+    // to change: a longer message has room where the form was.
+    if (list) {
+      const [entry, scores] = [this.#entry, this.#scores]
+      const look = () => entry.style.cssText + scores.style.cssText
+      const before = look()
+      const { rowGap, flexDirection } = getComputedStyle(scores)
+      const row = flexDirection.startsWith('row')
+      const gap = parseFloat(rowGap) || 0
+      // Until the form has something to say, the board gets its room. It is measured as if it were there.
+      entry.classList.remove('empty')
+      entry.style.width = ''
+      const shown = this.#here
+      this.#here ||= !entry.empty
+      const full = onlyEntry && shown ? 0 : entry.fullHeight()
+      // It has more room than it needs now, so its own height counts, or less than that while it grows.
+      if (this.#here) this.#room = Math.max(this.#room, full, Math.min(entry.ownHeight(), tall(entry)))
+      else {
+        entry.style.width = getComputedStyle(entry).width
+        entry.classList.add('empty')
+      }
+      const space = this.#room || full
+      const board = this.#board.fullHeight()
+      const height = this.#height
+      this.#height = Math.max(height, row ? Math.max(space, board) : (space && space + gap) + board)
+      const room = `${this.#room}px`
+      entry.style.minHeight = row || !this.#room ? '' : room
+      scores.style.minHeight = `${this.#height}px`
+      if (this.#here && !shown && height) {
+        move(scores, { minHeight: [`${height}px`, `${this.#height}px`] })
+        if (!row) move(entry, { minHeight: ['0px', room], marginBottom: [`${-gap}px`, '0px'] })
+      }
+      // Being told of a change that it made itself is something browsers report as an error, so it looks away.
+      if (look() !== before) {
+        this.#size.unobserve(entry)
+        requestAnimationFrame(() => entry.isConnected && this.#size.observe(entry))
+      }
+    }
+    if (appeared && !this.hasAttribute('waiting')) this.#seen()
+  }
+
+  #seen() {
+    this.#late = lately()
+    this.#focusOwn(true)
   }
 
   // Gives the keyboard to whatever has autofocus in the game's own content, so that Enter means "Play again".

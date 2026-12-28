@@ -26,9 +26,10 @@ const still = (element: Element) =>
   matchMedia('(prefers-reduced-motion: reduce)').matches ||
   element.getClientRects().length === 0 || getComputedStyle(element).visibility === 'hidden'
 
-export function fade(element: Element, from = 0, to = 1): Animation | null {
-  return still(element) ? null : element.animate({ opacity: [from, to] }, { duration: 140, easing: 'ease-out' })
-}
+export const move = (element: Element, frames: PropertyIndexedKeyframes, duration = 180): Animation | null =>
+  still(element) ? null : element.animate(frames, { duration, easing: 'ease-out' })
+
+export const fade = (element: Element, from = 0, to = 1) => move(element, { opacity: [from, to] }, 140)
 
 // Makes a change, then lets the box grow or shrink to its new height instead of jumping there.
 export function glide(box: Element, change: () => void) {
@@ -36,19 +37,29 @@ export function glide(box: Element, change: () => void) {
   box.getAnimations().forEach((animation) => animation.cancel())
   change()
   const { height: after } = getComputedStyle(box)
-  if (before === after || still(box)) return
-  box.animate({ height: [before, after], overflow: ['clip', 'clip'] }, { duration: 180, easing: 'ease-out' })
+  if (before !== after) move(box, { height: [before, after], overflow: ['clip', 'clip'] })
+}
+
+// To the fraction of a pixel, because rounding it could change what it was measured for. A game may have given it
+// a margin, or hidden it, and then it has no height.
+export function tall(box: Element): number {
+  const { height, marginTop, marginBottom } = getComputedStyle(box)
+  return [height, marginTop, marginBottom].reduce((sum, part) => sum + (parseFloat(part) || 0), 0)
 }
 
 // How tall a box is by itself, or would be after a change, without the change ever being seen.
 export function heightOf(box: HTMLElement, change: (copy: HTMLElement) => void = () => {}): number {
   const copy = box.cloneNode(true) as HTMLElement
-  copy.style.cssText = `position:absolute;visibility:hidden;width:${getComputedStyle(box).width}`
+  copy.style.width = getComputedStyle(box).width
   change(copy)
-  box.after(copy)
-  const { offsetHeight } = copy
-  copy.remove()
-  return offsetHeight
+  // In something without a height. A frame that a game made 100% tall would else be as tall as what is around it,
+  // and if that is the panel, it would grow forever.
+  const around = h('div', {}, copy)
+  around.style.cssText = 'position:absolute;visibility:hidden'
+  box.after(around)
+  const height = tall(copy)
+  around.remove()
+  return height
 }
 
 // Most games listen for keys and taps on the window. Anything meant for the scores stops here.

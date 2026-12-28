@@ -79,6 +79,8 @@ interface Inside {
   readonly played: string[]
   /** Resolves once a board that is being watched shows its newest answer. */
   settled(board: string, options: TopOptions): Promise<void>
+  /** Resolves once the boards show what a player just changed, or when that takes too long. */
+  shown(): Promise<void>
 }
 const insides = new WeakMap<Scores, Inside>()
 export const inside = (scores: Scores) => insides.get(scores)!
@@ -161,6 +163,7 @@ export function createClient({ game, boards, storage: given, savedAs, text }: Re
   const pollers = new Map<string, Poller & { board: string; ask(): void }>()
   const kept = new Map<string, Kept>() // the last answers for boards that nobody is watching now
   const sending = new Map<string, Promise<RunResult>>() // by run id
+  let delivering: Promise<void> | undefined // the runs of whoever was chosen last
 
   let latest: RunResult | null = null
   let newest: Run | null = null // the run most recently finished
@@ -450,8 +453,8 @@ export function createClient({ game, boards, storage: given, savedAs, text }: Re
     // The run on screen is theirs, also if another tab has just removed it along with the player.
     if (latest?.status === 'needs-name' && current && !sending.has(current)) giveRun(current, player.key)
     playersChanged()
-    const sent = sendWaiting(player.key)
-    if (storage.onDevice) await sent // it takes no time, so whoever asks for the board next gets all of it
+    delivering = sendWaiting(player.key)
+    if (storage.onDevice) await delivering // it takes no time, so whoever asks for the board next gets all of it
     return { ok: true }
   }
 
@@ -488,7 +491,7 @@ export function createClient({ game, boards, storage: given, savedAs, text }: Re
     for (const { id, run } of waiting()) if (nameless.includes(run.key) && canClaim(id)) giveRun(id, player.key)
     if (canClaim(current)) giveRun(current, player.key)
     playersChanged()
-    if (player.handle) sendWaiting(player.key)
+    if (player.handle) delivering = sendWaiting(player.key)
   }
 
   const forgetPlayer: Scores['forgetPlayer'] = async () => {
@@ -633,7 +636,11 @@ export function createClient({ game, boards, storage: given, savedAs, text }: Re
     views,
     get finishing() { return finishing !== null },
     get played() { return lastPlayed },
-    settled: (id, options) => pollers.get(watchName(id, options))?.settled() ?? Promise.resolve()
+    settled: (id, options) => pollers.get(watchName(id, options))?.settled() ?? Promise.resolve(),
+    shown: () => soon((async () => {
+      await delivering
+      await Promise.all([...pollers.values()].map((poller) => poller.settled()))
+    })())
   })
 
   globalThis.addEventListener?.('storage', ({ key }) => {
