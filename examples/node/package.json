@@ -1,0 +1,17 @@
+{
+  "name": "scorecade-example-node",
+  "private": true,
+  "description": "A scoring service on Node.js, with its scores in one SQLite file.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.19"
+  },
+  "scripts": {
+    "start": "node --env-file=.env server.mjs",
+    "dev": "node --env-file=.env server.mjs --dev",
+    "mod": "node mod.mjs"
+  },
+  "dependencies": {
+    "@scorecade/service": "workspace:^"
+  }
+}

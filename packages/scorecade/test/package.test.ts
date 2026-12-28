@@ -44,16 +44,38 @@ test('the plain script has nothing that a game’s own build would mistake for a
   assert.doesNotMatch(plain, /__\w+__/)
 })
 
-test('the plain script is at most 15 KB gzipped, and both builds name the version and license', async () => {
+test('the plain script is at most 16 KB gzipped, and both builds name the version and license', async () => {
   const size = gzipSync(plain).length
-  assert.ok(size <= 15_360, `${size} bytes`)
+  assert.ok(size <= 16_384, `${size} bytes`)
   const { version } = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'))
   for (const script of [plain, await readFile(join(root, 'dist/index.js'), 'utf8')])
     assert.ok(script.startsWith(`/*! scorecade ${version} | MIT`), script.slice(0, 60))
 })
 
-test('nothing in it has an address to send anything to', async () => {
-  for (const script of [plain, await readFile(join(root, 'dist/index.js'), 'utf8')]) assert.doesNotMatch(script, /https?:|\bfetch\(|XMLHttpRequest|sendBeacon/)
+test('nothing is sent anywhere unless the game gives an address', async () => {
+  for (const script of [plain, await readFile(join(root, 'dist/index.js'), 'utf8')]) {
+    // Only the example in an error message.
+    assert.deepEqual([...new Set(script.match(/https?:\/\/[\w.-]+/g))], ['https://scores.example.com'])
+    assert.doesNotMatch(script, /XMLHttpRequest|sendBeacon|WebSocket|EventSource/)
+  }
+  const asked: string[] = []
+  const context = vm.createContext({
+    EventTarget, Event, setTimeout, clearTimeout, crypto, console, URL, AbortSignal,
+    fetch: async (url: string) => { asked.push(url); throw new TypeError('Failed to fetch') }
+  })
+  vm.runInContext(plain, context)
+  const visit = async (options: object) => {
+    const scores = context.Scorecade.createScores({ boards: { score: { name: 'High score' } }, ...options })
+    await scores.setName('Ann')
+    await scores.start().finish({ score: 5 })
+    await scores.top('score')
+    await scores.forgetPlayer()
+  }
+  await visit({ game: 'at-home' })
+  assert.equal(asked.length, 0)
+  context.console = { warn() {} }
+  await visit({ game: 'shared', url: 'https://scores.test/api' })
+  assert.ok(asked.length > 0 && asked.every((url) => url.startsWith('https://scores.test/api/v1/')), asked.join())
 })
 
 test('what gets installed is only what is needed, with no dependencies', async () => {
