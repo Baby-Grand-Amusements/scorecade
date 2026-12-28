@@ -2,6 +2,10 @@
 
 All three packages have the same version and are released together. Until 0.1.0, any beta can change how something is used. Whatever you have to change in your game is listed here under **To change**.
 
+## 0.1.0-beta.2
+
+The same as 0.1.0-beta.1, and nothing to change. It is the first version that GitHub built and handed to npm.
+
 ## 0.1.0-beta.1
 
 The first version on npm.
