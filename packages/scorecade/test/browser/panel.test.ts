@@ -236,7 +236,9 @@ test('the game’s own content is there even without any scores', async (t) => {
 
 // Layout
 
-const place = (page: Page) => page.evaluate(() => {
+// Where everything is once it is painted. The panel only knows its own width right before that.
+const place = (page: Page) => page.evaluate(async () => {
+  for (let frame = 0; frame < 2; frame++) await new Promise(requestAnimationFrame)
   const panel = document.querySelector('score-panel')!
   const at = (element: Element) => {
     const { left, top, width, height } = element.getBoundingClientRect()
