@@ -69,10 +69,11 @@ export async function run(words: string[], options: Partial<Omit<Outside, 'print
       const port = flag === undefined ? 8787 : Number(value)
       if (!Number.isInteger(port) || port < 1 || port > 65_535) throw new Misuse('--port needs a number from 1 to 65535, as in: --port 8788')
       nothingAfter(more)
-      const service = await dev(here(), { port, print })
-      await new Promise<void>((resolve) => { for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => resolve()) })
-      await service.stop()
-      return 0
+      await dev(here(), { port, print })
+      // Miniflare stops everything it started when this program exits. By itself it would also call
+      // Ctrl+C a failure, which npm then reports as an error.
+      for (const signal of ['SIGINT', 'SIGTERM'] as const) process.prependOnceListener(signal, () => process.exit(0))
+      return new Promise(() => {})
     },
     plan: simple(plan),
     deploy: simple(deploy),

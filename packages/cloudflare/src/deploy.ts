@@ -1,3 +1,4 @@
+import type { ServiceConfig } from '@scorecade/service'
 import { type Api, cloudflare } from './api.ts'
 import type { Result, Target } from './check.ts'
 import { type Project, type Settings, variables } from './project.ts'
@@ -88,10 +89,20 @@ export async function plan(project: Project, outside: Outside): Promise<void> {
   tofu.run('plan')
 }
 
+// A time can't be longer than its run, so where longer is better there is nothing to add.
+function unlimited({ games }: ServiceConfig) {
+  return Object.entries(games).flatMap(([game, { boards, limits }]) => Object.entries(boards).flatMap(([name, { format, better = format === 'time' ? 'low' : 'high' }]) => {
+    const needs = better === 'low' ? 'minSeconds' : format === 'time' ? null : 'max'
+    return needs && limits?.[name]?.[needs] === undefined ? `${game}/${name} (${needs})` : []
+  }))
+}
+
 /** From wherever the last one stopped to a live service. Each change is shown, and needs a yes. */
 export async function deploy(project: Project, outside: Outside): Promise<void> {
   const { print, confirm } = outside
   const { config, tofu, api, address, known } = await prepare(project, outside)
+  const open = unlimited(config)
+  if (open.length > 0) print(`No limit keeps made-up scores off these boards yet: ${open.join(', ')}. You can add one to limits in scores.config.js at any time.`)
   // The tables have to be there before the Worker is, and the database before the tables.
   if (!known.includes(DATABASE)) {
     print('\nFirst only the database, then its tables, then everything else. OpenTofu warns that this is a part of it, which is meant to be.\n')

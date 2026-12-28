@@ -325,10 +325,12 @@ Everything in that folder belongs to the developer. The service code, database t
 |---|---|
 | `dev` | Runs the service locally with its own database |
 | `plan`, `deploy` | Shows what would change. `deploy` then asks before each step, and checks the live service at the end |
-| `mod` | The service's moderation commands, on the live database: `top`, `find`, `recent`, `flagged`, `hide`, `rename`, `block`, `unblock` |
+| `check` | Those checks by themselves, because a new address can take half an hour to be found |
+| `mod` | The service's moderation commands, on the live database or the local one: `top`, `find`, `recent`, `flagged`, `hide`, `rename`, `block`, `unblock`, `delete` |
 
 - **What they need:** a Cloudflare account, OpenTofu and an API token with the few permissions listed in the README. Everything fits the free plan for a small game.
-- **A domain is optional.** Without one, the service uses Cloudflare's free `workers.dev` address. Cloudflare's shared cache doesn't work there, so the database is read more often. **(my call)**
+- **A domain is optional.** Without one, the service uses Cloudflare's free `workers.dev` address. Cloudflare's shared cache isn't promised there, so the top rows are kept in the Worker's own memory and the database is read more often. **(my call)**
+- **Wrangler isn't needed.** Miniflare, Cloudflare's own local runtime, runs `dev`. Table changes and moderation go through Cloudflare's web API. **(my call)**
 - **The state file** stays on their computer, ignored by git. It holds the signing secret, and the README says to back it up privately.
 - **Tables and OpenTofu resource names stay as they are in `shwimp-scores`,** so that project can adopt the package without recreating its database.
 
@@ -348,7 +350,7 @@ These rules carry over and apply to every package:
 
 - **TypeScript,** so the types developers see come from the real code. **(my call)**
 - **No runtime dependencies in the base package,** and at most 16 KB gzipped with everything in it. It was 15 until `url` arrived, which adds 0.8. The build fails above the limit.
-- Node.js 22.19 or newer for the tools, which Wrangler needs. For players, browsers from 2023 on. **(my call)**
+- Node.js 22.19 or newer for the tools, which Miniflare needs. For players, browsers from 2023 on. **(my call)**
 - **GitHub runs** the unit tests, store tests and browser tests in Chromium and WebKit on every push. It holds no credentials.
 - **MIT license,** as today.
 - `shwimp-scores` is the starting point. Its code and tests are brought over and adapted, not rewritten from nothing:

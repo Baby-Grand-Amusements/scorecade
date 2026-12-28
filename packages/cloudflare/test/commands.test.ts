@@ -108,6 +108,19 @@ test('it stops before changing anything when it would go wrong', async (t) => {
   assert.equal(await (await world(t, { files: { 'scores.config.js': none.replace('sites', 'offlineCopies: true,\n  sites') } })).go('deploy'), 0)
 })
 
+test('boards that a made-up score could top are pointed out, and nothing more', async (t) => {
+  const open = `export default { sites: ['https://me.github.io'], games: { demo: {
+    boards: { points: { name: 'Points' }, coins: { name: 'Coins' }, lap: { name: 'Lap', format: 'time' }, sprint: { name: 'Sprint', format: 'time' }, longest: { name: 'Longest', format: 'time', better: 'high' }, golf: { name: 'Golf', better: 'low' } },
+    limits: { coins: { max: 50 }, sprint: { minSeconds: 10 } }
+  } } }`
+  const { go, said } = await world(t, { files: { 'scores.config.js': open } })
+  assert.equal(await go('deploy'), 0)
+  assert.ok(said.includes('No limit keeps made-up scores off these boards yet: demo/points (max), demo/lap (minSeconds), demo/golf (minSeconds). You can add one to limits in scores.config.js at any time.'), said.join('\n'))
+  const { go: again, text } = await world(t)
+  await again('deploy')
+  assert.doesNotMatch(text(), /made-up/)
+})
+
 test('plan only looks', async (t) => {
   const { go, steps, api } = await world(t)
   assert.equal(await go('plan'), 0)
