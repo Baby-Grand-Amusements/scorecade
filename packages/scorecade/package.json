@@ -1,6 +1,6 @@
 {
   "name": "scorecade",
-  "version": "0.1.0-beta.1",
+  "version": "0.1.0-beta.2",
   "description": "Scoreboards for browser games: web components, scores kept in the browser by default, and your own storage when you want it.",
   "type": "module",
   "license": "MIT",
