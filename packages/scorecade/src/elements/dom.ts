@@ -52,11 +52,15 @@ export function heightOf(box: HTMLElement, change: (copy: HTMLElement) => void =
 }
 
 // Most games listen for keys and taps on the window. Anything meant for the scores stops here.
-// Releases of a tap are let through, so a game never thinks a finger is still down.
-const OURS = ['keydown', 'keyup', 'keypress', 'pointerdown', 'mousedown', 'touchstart', 'click', 'input']
+// Releases of a tap are let through, and of a key that was pressed somewhere else, so a game never thinks
+// that one is still down.
+const OURS = ['keydown', 'keypress', 'pointerdown', 'mousedown', 'touchstart', 'click', 'input']
 
-export function keepInside(element: Element) {
+export function keepInside(element: HTMLElement) {
   for (const type of OURS) element.addEventListener(type, (event) => event.stopPropagation(), { passive: true })
+  const pressed = new Set<string>()
+  element.addEventListener('keydown', ({ code }) => pressed.add(code))
+  element.addEventListener('keyup', (event) => pressed.delete(event.code) && event.stopPropagation())
 }
 
 // Tells the panel around it that a component is done with the keyboard. It stays inside the panel.

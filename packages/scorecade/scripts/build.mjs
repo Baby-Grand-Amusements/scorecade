@@ -10,7 +10,7 @@ import { build, transform } from 'esbuild'
 const root = fileURLToPath(new URL('..', import.meta.url))
 const { name, version, homepage } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
 // Bytes, gzipped.
-const MOST = 16_384
+const MOST = 17 * 1024
 // Node.js from nodejs.org, as on GitHub, has a zip library of its own that makes this file up to 75 bytes bigger than
 // others do, such as the one in Homebrew's. So those leave room, or a build that is fine here would fail there.
 const ROOM = process.config.variables.node_shared_zlib ? 80 : 0

@@ -47,8 +47,8 @@ input {
   color: var(--score-text, #1c1c1f); background: none;
   text-decoration: underline var(--score-accent, #1a56c4); text-decoration-thickness: .15em; text-underline-offset: .35em;
 }
-/* Phones zoom the whole page when a box with smaller letters is tapped. */
-@media (pointer: coarse) { input { font-size: max(16px, 1em) } }
+/* Phones zoom the whole page when a box with smaller letters is tapped. Fingers need some room, whatever the size. */
+@media (pointer: coarse) { input { font-size: max(16px, 1em) } button { min-height: 24px } }
 :focus-visible { outline: 2px solid var(--score-text, #1c1c1f); outline-offset: 2px }
 table { width: 100%; align-self: start; border-collapse: collapse; font-variant-numeric: tabular-nums }
 td { padding: .3em .4em; border-top: 1px solid var(--score-line, #d8d8df); text-align: left }
