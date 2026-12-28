@@ -35,7 +35,7 @@ test('the plain script defines Scorecade, with everything the package exports', 
   assert.deepEqual(names, ['ScoreError', 'createScores'])
   assert.deepEqual(Object.keys(context.Scorecade).sort(), names)
   const scores = context.Scorecade.createScores({ game: 'demo', boards: { lap: { name: 'Lap', format: 'time' } } })
-  assert.equal(scores.format('lap', 93_400), '1:33.4')
+  assert.equal(scores.format('lap', 93_400), '1:33.40')
 })
 
 test('the plain script has nothing that a game’s own build would mistake for a marker', () => {

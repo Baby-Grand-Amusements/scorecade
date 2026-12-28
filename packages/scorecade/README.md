@@ -48,6 +48,10 @@ showResults()                          // your own function, such as dialog.show
 
 Call `scores.start()` again for each new round. That's all of it.
 
+- **A round without a score,** such as a lost race, ends with `run.finish({})`. Then the panel doesn't show the last result again.
+- **A round that goes on another day,** because your game saves it, can call `scores.start().finish(…)` when it is over. Only a [service](#share-scores-between-players) needs to know when play began.
+- **A round nobody gave a name to** isn't lost. It waits in the browser, also after the page is closed, and goes on the board once the player chooses a name after a later one. "Skip" drops only the newest.
+
 **Pick a `game` id nobody else would,** such as your name and the game's. On a site that hosts many games, two with the same id would share their players and scores.
 
 ### Without a build step
@@ -55,7 +59,7 @@ Call `scores.start()` again for each new round. That's all of it.
 The plain script does the same, and defines `Scorecade`.
 
 ```html
-<script src="https://cdn.jsdelivr.net/npm/scorecade@0.1.0-beta.3/dist/scorecade.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/scorecade@0.1.0-beta.4/dist/scorecade.js"></script>
 <script>
   const scores = Scorecade.createScores({
     game: 'ann-space-race',
@@ -71,7 +75,7 @@ The plain script does the same, and defines `Scorecade`.
 
 ## Boards
 
-A score is one whole number. A game can have several boards, and one round can count for any of them.
+A score is one whole number, so a time of 32.45 seconds is `32450`. A game can have several boards, and one round can count for any of them.
 
 ```js
 import { createScores } from 'scorecade'
@@ -97,7 +101,7 @@ scores.start().finish({ score: 18450, lap: 93400 })
 | `unit` | | For `count`: what is being counted |
 | `labels` | | For `stage`: the name of each stage, starting with 0 |
 | `season` | 1 | Raise it to start the board afresh |
-| `best` | | The best score your game already kept, if it did before it had a board. A lower one isn't called a new best then |
+| `best` | | The best score your game already kept, if it did before it had a board. A lower one isn't called a new best then. Nothing or 0 is fine too |
 
 Each player has one row on a board: their best. Boards show today, this week and all time. Days follow the player's own clock, or UTC with a [service](#share-scores-between-players).
 
@@ -109,16 +113,24 @@ If you wait for `finish`, as above, the panel is complete the moment you show it
 
 | Attribute | |
 |---|---|
-| `board` | Shows only this board. Otherwise there is a tab for each, and it opens on the one just played |
+| `board` | Shows only this board. Otherwise there is a tab for each, and it opens on the first one you named in `finish` |
 | `period` | `today`, `week` or `all` |
-| `rows` | How many players to show. 5 unless you say so |
-| `layout` | `side` or `stack`. Otherwise side by side when the panel is at least 560 pixels wide |
-| `no-scores` | Shows only your own content, for a dialog that is also your pause or help screen |
+| `rows` | How many players to show. 5 unless you say so. A player further down gets a row of their own below them |
+| `layout` | Where the scores go: `side` puts them beside your content, `stack` below it. Otherwise beside it when the panel is at least 560 pixels wide, or more if the letters are bigger than usual |
+| `no-scores` | Shows only your own content, for a dialog that is also your pause or help screen, or comes between two levels. Add and remove it as you like |
 | `game` | Which game, if the page has more than one |
 
 **A game that draws its results on a canvas** can leave the panel empty, and the scores get all of it. Draw your results once `finish` is done, along with showing the panel.
 
-**It keeps the same height** while a name is typed and while the boards change, so it has room for the name form and for as many players as `rows` says. Ask for fewer on a low screen.
+**It keeps the same height** while a name is typed and while the boards change, so it has room for the name form and for as many players as `rows` says. If something needs more, such as the names of a whole family, it grows and stays that way until it is closed.
+
+**On a low screen,** such as a phone held sideways, ask for fewer `rows`, or put the name form beside the board:
+
+```css
+@media (max-height: 480px) {
+  score-panel::part(scores) { flex-direction: row }
+}
+```
 
 **Enter still means "Play again".** If something in your content has `autofocus`, the first one that can be seen gets the keyboard when the panel appears, and gets it back when the player is done with the name form. The key that ended the round doesn't press it, even if it is still down.
 
@@ -133,7 +145,9 @@ addEventListener('keydown', (event) => {
 
 **Escape** in the name box never closes the dialog around it.
 
-Two smaller tags are there for your own layouts: `<score-board>` is just the board, for a page of high scores, and shows 10 rows. `<score-entry>` is just the result and the name form. The board takes the same `board`, `period`, `rows` and `game`, and the form takes `game`.
+**If a tap anywhere starts the next round,** skip the one that only puts a phone's keyboard away, or the name is gone: `if (document.activeElement === panel) return panel.blur()`.
+
+Two smaller tags are there for your own layouts: `<score-board>` is just the board, for a page of high scores, and shows 10 rows. `<score-entry>` is just the result and the name form. The board takes the same `board`, `period`, `rows` and `game`, and the form takes `game`. On their own they don't wait for each other, keep their height or give the keyboard back. Only the panel does that.
 
 ## Make it yours
 
@@ -204,7 +218,8 @@ boardRankToday: {board}: #{rank} today.
 onBoard:        You're on the board.
 newBest:        New best!
 sentLater:      Saved on this device. It will be sent later.
-kept:           This score stays on this device.
+kept:           This score isn't on the board.
+staysWith:      That score stays with {name}.
 nameLabel:      Your name on the board
 namePublic:     Everyone can see this. Don't use your full name.
 nameOnDevice:   Names stay on this device.
@@ -247,8 +262,8 @@ It draws now and whenever something changes, until you call `stop()`.
 | `run.finish({ score: 18450 })` | It ended. Always resolves, within 0.8 seconds |
 | `scores.latest` | The newest result. A `change` event says when it moves on |
 | `scores.top(board, { period, limit })` | Loads a board once |
-| `scores.best(board)` | The best on this device, or `null` |
-| `scores.format(board, value)` | A score the way the board shows it, such as `1:33.4`. A dash for `null` |
+| `scores.best(board)` | The best on this device, or `null`. Whoever played it, with or without a name, and also after "Remove my scores" |
+| `scores.format(board, value)` | A score the way the board shows it, such as `1:33.40`. A dash for `null` |
 | `scores.player`, `scores.players` | Who is playing, and everyone on this browser |
 | `setName`, `skip`, `newPlayer`, `switchPlayer`, `forgetPlayer` | What the name form does, for your own form |
 

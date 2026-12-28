@@ -102,6 +102,7 @@ export class ScoreEntry extends ScoresElement {
       result!.textContent ||= this.#text.askName
       form!.hidden = false
       const links = form!.lastElementChild!
+      links.firstElementChild!.textContent = this.#text.cancel // as it says once they have a name
       for (const link of links.children) (link as HTMLElement).hidden = false
       ;(links.previousElementSibling as HTMLElement).hidden = true
       sure!.hidden = known!.hidden = true
@@ -257,10 +258,11 @@ export class ScoreEntry extends ScoresElement {
     const { onBoard, rankToday, boardRankToday, newBest } = this.#text
     const ranked = Object.entries(boards).filter(([, { today }]) => today)
     const template = Object.keys(boards).length === 1 ? rankToday : boardRankToday
-    const says = ranked.map(([id, { today }]) => fill(template, { board: this.#scores.boards[id]?.name ?? id, rank: rankText(today!) }))
-    if (says.length === 0) says.push(onBoard)
-    if (Object.values(boards).some((ranks) => ranks.newBest)) says.push(newBest)
-    return says.join(' ')
+    // Right after the board that it is about.
+    const says = ranked.flatMap(([id, ranks]) =>
+      [fill(template, { board: this.#scores.boards[id]?.name ?? id, rank: rankText(ranks.today!) }), ranks.newBest && newBest])
+    if (says.length === 0) says.push(onBoard, Object.values(boards).some((ranks) => ranks.newBest) && newBest)
+    return says.filter(Boolean).join(' ')
   }
 
   // What the buttons do
@@ -272,10 +274,13 @@ export class ScoreEntry extends ScoresElement {
     this.#input.select()
   }
 
+  // A score that is already saved isn't theirs, and they may well think so: the button is right below it.
   #newPlayer() {
+    const { player, latest } = this.#scores
     const undo = this.#scores.newPlayer()
     this.#input.value = ''
-    this.#update({ editing: true, undo })
+    const stays = player && latest?.status === 'saved' && !this.#scores.latest
+    this.#update({ editing: true, undo, note: stays ? fill(this.#text.staysWith, { name: player.name }) : '' })
     this.#input.focus()
   }
 
