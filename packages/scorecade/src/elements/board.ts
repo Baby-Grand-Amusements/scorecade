@@ -31,6 +31,7 @@ export class ScoreBoard extends ScoresElement {
   #rows!: HTMLElement
 
   #chosen: string | null = null // the board whose tab is on
+  #byPlayer = false // because they pressed it
   #played: string[] | null = null // the run it was last chosen for
   #drawn: string | null = null // what the rows and the message say now
   #visible = false
@@ -42,6 +43,7 @@ export class ScoreBoard extends ScoresElement {
     const { text } = inside(scores)
     this.#scores = scores
     this.#drawn = this.#chosen = null
+    this.#byPlayer = false
     const tab = (label: string, choose: () => void) =>
       h('button', { type: 'button', class: 'tab', part: 'tab', onclick: (event: MouseEvent) => {
         choose()
@@ -52,6 +54,7 @@ export class ScoreBoard extends ScoresElement {
       } }, label)
     this.#which = new Map(Object.values(scores.boards).map(({ id, name }) => [id, tab(name, () => {
       this.#chosen = id
+      this.#byPlayer = true
       this.#reopen()
     })]))
     this.#periods = new Map(PERIODS.map((period) => [period, tab(text[period], () => this.setAttribute('period', period))]))
@@ -127,12 +130,14 @@ export class ScoreBoard extends ScoresElement {
       warn(`<score-board>: this game ${hasNo('board', id, this.#scores.boards)}`)
   }
 
-  // Turns to a board the newest run counted for, unless it is on one already.
+  // Turns to the first board the newest run counted for, unless the player chose another one of them.
   #follow() {
     const { played } = inside(this.#scores)
     if (this.#played === played) return
     this.#played = played
-    if (this.hasAttribute('board') || played.length === 0 || played.includes(this.#id)) return
+    if (this.hasAttribute('board') || played.length === 0 || (this.#byPlayer && played.includes(this.#id))) return
+    this.#byPlayer = false
+    if (played[0] === this.#id) return
     this.#chosen = played[0]!
     this.#reopen()
   }

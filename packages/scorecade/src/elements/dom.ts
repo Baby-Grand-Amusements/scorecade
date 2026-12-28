@@ -79,6 +79,7 @@ export abstract class ScoresElement extends Base {
   #given: Scores | null = null
   #found: Scores | null = null
   #built: Scores | null = null
+  #placed = false
   #stopLooking = () => {}
 
   /** Draws the component for these scores. */
@@ -100,6 +101,7 @@ export abstract class ScoresElement extends Base {
   }
 
   connectedCallback() {
+    this.#placed = true
     // Set before the browser knew this tag, as some frameworks do.
     if (Object.hasOwn(this, 'scores')) {
       const { scores } = this
@@ -116,7 +118,8 @@ export abstract class ScoresElement extends Base {
   }
 
   attributeChangedCallback(name: string, before: string | null, after: string | null) {
-    if (before === after || !this.isConnected) return
+    // Written as HTML, it hears of its attributes before it hears that it is on the page.
+    if (before === after || !this.isConnected || !this.#placed) return
     if (name === 'game') this.#connect()
     else if (this.#found) this.changed(name)
   }

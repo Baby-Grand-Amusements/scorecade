@@ -39,8 +39,8 @@ test('a lower sort value is always better', () => {
 
 test('each format reads the way players expect', () => {
   assert.equal(formatScore(board(), 24150), '24,150')
-  assert.equal(formatScore(board({ format: 'time' }), 93_499), '1:33.4') // cut off, never rounded up
-  assert.equal(formatScore(board({ format: 'time' }), 5_000), '0:05.0')
+  assert.equal(formatScore(board({ format: 'time' }), 93_499), '1:33.49') // cut off, never rounded up
+  assert.equal(formatScore(board({ format: 'time' }), 5_000), '0:05.00')
   assert.equal(formatScore(board({ format: 'cash' }), 1250), '$1,250')
   assert.equal(formatScore(board({ format: 'cash' }), -850), '−$850')
   assert.equal(formatScore(board({ format: 'count', unit: 'cleared' }), 12), '12 cleared')

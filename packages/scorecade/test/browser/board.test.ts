@@ -58,7 +58,7 @@ test('a storage that is down: the scores are napping, and the personal best stil
   await has(board, 'Scores are napping. Your best still counts here.')
   await has(board, 'Your best: 1,234')
   await play({ points: 5_000 })
-  await has(status, 'This score stays on this device.')
+  await has(status, "This score isn't on the board.")
   assert.equal(await input.isVisible(), false)
   assert.equal(await page.evaluate(() => (window as any).scores.best('points')), 5_000)
 })
@@ -88,6 +88,20 @@ test('without a board of its own it has a tab for each, and opens on the one jus
   await play({ points: 5, time: 90_000 }) // a run on both leaves the player's choice alone
   await has(rows, 'Ann')
   assert.deepEqual(await pressed(board), ['Points', 'Today'])
+})
+
+test('a run on several boards opens the first one named in finish, unless the player chose one of them', async (t) => {
+  const { page, play, board } = await setup(t, { body: '<score-board></score-board>' })
+  const caption = board.locator('caption')
+  await play({ count: 9, points: 500 })
+  await has(caption, 'Rounds, Today')
+  await play({ points: 600, count: 3 })
+  await has(caption, 'Points, Today')
+  await page.locator('score-board').getByRole('button', { name: 'Rounds' }).click()
+  await play({ points: 700, count: 4 })
+  await has(caption, 'Rounds, Today')
+  await play({ time: 5_000 })
+  await has(caption, 'Fastest lap, Today')
 })
 
 test('one board needs no tabs, and one that doesn’t exist is pointed out', async (t) => {
