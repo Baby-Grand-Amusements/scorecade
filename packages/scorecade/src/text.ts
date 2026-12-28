@@ -29,7 +29,7 @@ export const TEXT = {
   nameLabel: 'Your name on the board',
   namePublic: "Everyone can see this. Don't use your full name.",
   nameOnDevice: 'Names stay on this device.',
-  nameFormat: 'Use 2 to 16 letters from A to Z. Spaces, - and _ are fine, and up to 6 numbers.',
+  nameFormat: 'Use 2 to 16 letters from A to Z.',
   nameRefused: 'Try a different name.',
   nameSlowDown: 'Wait a moment, then try again.',
   save: 'Save',

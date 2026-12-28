@@ -38,7 +38,7 @@ test('holding Enter to save does not leak repeats once the form closes', async (
   await input.fill('Ann')
   await listen(page)
   await page.keyboard.down('Enter')
-  await page.waitForFunction(() => (window as any).scores.latest.status === 'saved')
+  await page.waitForTimeout(100)
   await page.keyboard.down('Enter') // the browser repeats a held key
   await page.keyboard.up('Enter')
   await input.waitFor({ state: 'hidden' })
@@ -66,7 +66,6 @@ test('while a name is being saved, the form stays as it is until it closes', asy
     look()
   })
   await page.keyboard.down('Enter')
-  await page.waitForFunction(() => (window as any).scores.latest.status === 'saved')
   await page.waitForTimeout(150) // about as long as anybody presses a key
   await page.keyboard.up('Enter')
   await has(entry, 'Playing as Bo')
@@ -75,6 +74,18 @@ test('while a name is being saved, the form stays as it is until it closes', asy
   assert.equal(seen.length, 2, seen.join('\n'))
   assert.match(seen[0]!, /Or play as Ann Skip$/)
   assert.match(seen[1]!, /^You're #1 today.* Playing as Bo Change name Someone else playing\?$/)
+})
+
+test('the next player finds an empty box, also when the game says who is next', async (t) => {
+  const { page, play, input, entry } = await setup(t)
+  await play({ points: 500 })
+  await input.fill('Ann')
+  await page.keyboard.press('Enter')
+  await has(entry, 'Playing as Ann')
+  await page.keyboard.press('r') // starts the next round
+  await page.evaluate(() => (window as any).scores.newPlayer())
+  await play({ points: 600 })
+  assert.equal(await input.inputValue(), '')
 })
 
 test('holding Enter on any link in the form does not leak repeats or act twice', async (t) => {
@@ -272,7 +283,7 @@ test('a name the storage refuses, or the board can’t show, keeps the text and 
   for (const name of ['José', 'x', '12345']) {
     await input.fill(name)
     await button('Save').click()
-    await has(entry.getByRole('status'), 'Use 2 to 16 letters from A to Z. Spaces, - and _ are fine, and up to 6 numbers.')
+    await has(entry.getByRole('status'), 'Use 2 to 16 letters from A to Z.')
     assert.equal(await input.inputValue(), name)
   }
   assert.equal(await asked('rename'), 0)

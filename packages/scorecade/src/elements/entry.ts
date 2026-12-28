@@ -33,7 +33,7 @@ export class ScoreEntry extends ScoresElement {
   #note = '' // the last thing done here, shown until the next run
 
   #pressed = new Set<string>()
-  #released: (() => void) | undefined
+  #released: (() => void)[] = []
   #acting = false // a button was pressed with a key that is still down
 
   protected build(scores: Scores) {
@@ -57,8 +57,7 @@ export class ScoreEntry extends ScoresElement {
     this.#form = h('form', { part: 'form', hidden: true, novalidate: true, onsubmit: (event) => this.#submit(event) },
       h('label', { for: 'name' }, text.nameLabel),
       h('div', { class: 'line' }, this.#input, this.#save),
-      this.#problem,
-      h('p', { id: 'rule', class: 'quiet small' }, onDevice ? text.nameOnDevice : text.namePublic),
+      h('div', { class: 'note' }, this.#problem, h('p', { id: 'rule', class: 'quiet small' }, onDevice ? text.nameOnDevice : text.namePublic)),
       this.#others,
       h('div', { class: 'links' }, this.#skip, this.#someoneElse, this.#forget)
     )
@@ -96,6 +95,8 @@ export class ScoreEntry extends ScoresElement {
    * or a panel that fits its place perfectly wouldn't any more once a family has played.
    */
   fullHeight(): number {
+    // After a round without a score, nobody without a name can open it.
+    if (this.#scores.latest && this.#box.classList.contains('empty')) return 0
     return heightOf(this.#box, (copy) => {
       const [result, form, sure, known] = copy.children as unknown as HTMLElement[]
       copy.className = 'box'
@@ -106,6 +107,7 @@ export class ScoreEntry extends ScoresElement {
       for (const link of links.children) (link as HTMLElement).hidden = false
       ;(links.previousElementSibling as HTMLElement).hidden = true
       sure!.hidden = known!.hidden = true
+      form!.querySelector('#problem')!.textContent = this.#text.nameFormat // the longest it has to say
     })
   }
 
@@ -148,10 +150,10 @@ export class ScoreEntry extends ScoresElement {
     })
   }
   #noKeysDown() {
-    if (this.#pressed.size === 0) this.#released?.()
+    if (this.#pressed.size === 0) this.#released.splice(0).forEach((go) => go())
   }
   #keysUp() {
-    return this.#pressed.size === 0 ? undefined : new Promise<void>((resolve) => { this.#released = resolve })
+    return this.#pressed.size === 0 ? undefined : new Promise<void>((resolve) => { this.#released.push(resolve) })
   }
   // Waits for the key that pressed a button. Taps go straight through, since phones only open
   // the keyboard while a tap is being handled.
@@ -189,7 +191,10 @@ export class ScoreEntry extends ScoresElement {
     this.#note = note
     this.#undo = undo
     this.#render('')
-    if (!editing && !asking) letGo(this)
+    if (editing || asking) return
+    // Safari leaves the keyboard with what is hidden now, so the next letters would go into the box.
+    ;(this.shadowRoot!.activeElement as HTMLElement | null)?.blur()
+    letGo(this)
   }
 
   // The box changes size smoothly, and whatever is new in it fades in.
@@ -208,7 +213,6 @@ export class ScoreEntry extends ScoresElement {
   }
 
   // Everything is built once and then shown or hidden, so typing is never interrupted.
-  // While a name is being saved nothing changes, or the form would be another one for as long as Enter is down.
   #show() {
     if (this.#saving) return
     const { latest, player, players } = this.#scores
@@ -289,8 +293,9 @@ export class ScoreEntry extends ScoresElement {
     this.#input.focus()
   }
 
-  #switch(index: number) {
-    this.#scores.switchPlayer(index)
+  async #switch(index: number) {
+    if (this.#saving) return
+    await this.#together(() => this.#scores.switchPlayer(index))
     this.#update()
   }
 
@@ -304,18 +309,31 @@ export class ScoreEntry extends ScoresElement {
     event.preventDefault()
     if (this.#saving) return
     this.#saving = true
-    this.#save.setAttribute('aria-disabled', 'true')
-    const answer = await this.#scores.setName(this.#input.value)
+    const name = this.#input.value
     await this.#keysUp()
-    this.#saving = false
-    this.#save.removeAttribute('aria-disabled')
-    if (answer.ok) return this.#update()
+    const answer = await this.#together(() => this.#scores.setName(name))
+    if (answer.ok) {
+      this.#input.value = ''
+      return this.#update()
+    }
     // Set again even if it is the same, so that it is read out again.
     glide(this.#box, () => {
       this.#show()
       this.#problem.textContent = this.#wrong(answer)
     })
     fade(this.#problem)
+  }
+
+  // The form stays as it is until the boards are up to date as well, so that all of it changes in the same frame.
+  async #together<T>(change: () => T | Promise<T>): Promise<T> {
+    this.#saving = true
+    this.#save.setAttribute('aria-disabled', 'true')
+    const answer = await change()
+    await inside(this.#scores).shown()
+    await this.#keysUp()
+    this.#saving = false
+    this.#save.removeAttribute('aria-disabled')
+    return answer
   }
 
   #wrong({ reason }: NameResult & { ok: false }) {

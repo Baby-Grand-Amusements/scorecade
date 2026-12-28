@@ -146,6 +146,9 @@ declare const run: import('scorecade').Run
 declare const points: number
 declare const boards: Record<string, import('scorecade').BoardOptions>
 declare function showResults(): void
+declare function draw(): void
+declare const over: boolean
+declare const panel: HTMLElement
 declare function drawRows(rows: import('scorecade').BoardRow[]): void
 `
 
@@ -166,7 +169,8 @@ test('the README lists every variable, part and setting there is, and nothing th
   assert.deepEqual(listed(/(--score-[a-z-]+)/g, await readFile(join(root, 'themes/plain.css'), 'utf8')), listed(/var\((--score-[a-z-]+)/g, code))
   const parts = listed(/part: "([a-z ]+)"/g, code).flatMap((names) => names.split(' '))
   const section = /### Parts\n(.*?)\n#/s.exec(readme)![1]!
-  assert.deepEqual(listed(/`([a-z]+)`/g, section), [...new Set([...parts, 'me', 'row'])].sort())
+  const renamed = [...code.matchAll(/box: ([a-z-]+)/g)].map((match) => match[1]!)
+  assert.deepEqual(listed(/`([a-z][a-z-]*)`/g, section), [...new Set([...parts, ...renamed, 'me', 'row'])].sort())
   for (const key of listed(/text\.(\w+)/g, readme)) assert.ok(key in TEXT, key)
   const words = blocksIn('text').flatMap((block) => [...block.matchAll(/^(\w+): +(.+)$/gm)].map(([, key, usual]) => [key, usual]))
   assert.deepEqual(Object.fromEntries(words), TEXT)

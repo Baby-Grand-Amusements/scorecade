@@ -4,12 +4,21 @@ All three packages have the same version and are released together. Until 0.1.0,
 
 ## 0.1.0-beta.5
 
-Two flaws that showed when a player saves a name.
+The results screen now keeps completely still. All of this came from adding Scorecade to eight games, four of them from one game jam.
 
-**To change:** nothing.
+**To change:** nothing has to. If you placed the form or the board yourself so that the board doesn't move, you can take that out again.
 
-- **Fixed:** for as long as Enter was down, the form showed the links of the "Change name" form, such as "Remove my scores", before it closed. With many other players, the panel also got a line taller. Now nothing changes until the form closes, and the rank shows once the key is let go.
+- **Changed:** the board in a `<score-panel>` stays where it is when the name form closes, or has something to say about a name. The form keeps its room instead.
+- **Changed:** a name is saved when Enter is let go. The new row, the rank and the closing form then arrive in the same frame, or after 0.8 seconds at most if the scores are slow. They used to come one after the other.
+- **Changed:** what is wrong with a name takes the place of the line below the box, and is shorter: "Use 2 to 16 letters from A to Z."
+- **New:** the parts `form-box` and `board-box`, for the frame around only one of them. `box` is still both.
+- **Fixed:** for as long as Enter was down, the form showed the links of the "Change name" form, such as "Remove my scores", before it closed. With many other players, the panel also got a line taller.
 - **Fixed:** with the name form beside the board, the panel got smaller when a name was saved, if others had played in the same browser.
+- **Fixed:** a finger that was still down when the round ended pressed whatever came up under it, such as "Skip".
+- **Fixed:** if a game stretched the name form with a rule of its own, the panel got taller with each round, and browsers reported an error.
+- **Fixed:** rows that stayed the same went pale for a moment when another one came in or the period changed.
+- **Fixed:** after `scores.newPlayer()`, the name of the last player was still in the box.
+- **Fixed:** after a round without a score, the panel kept room for a name form that nobody could open.
 
 ## 0.1.0-beta.4
 
