@@ -42,6 +42,17 @@ test('a file from an older version is brought up to date and keeps its rows', as
   assert.equal(db.prepare('PRAGMA user_version').get()!.user_version, MIGRATIONS.length)
 })
 
+// shwimp-scores is where this service comes from, and its database lives on.
+test('a run that shwimp-scores saved gets the same answer when it is sent again', async () => {
+  const db = new DatabaseSync(':memory:')
+  const store = sqliteStore(db)
+  await name(store, 'a')
+  const first = await save(store, 'a', 500)
+  assert.deepEqual(first, { boards: { score: { today: 1, week: 1, all: 1, newBest: true } } })
+  db.prepare('UPDATE runs SET result = ?').run('{"boards":{"score":{"today":1,"week":1,"all":1,"newBest":true}}}')
+  assert.deepEqual(await save(store, 'a', 500), first)
+})
+
 test('a file from a newer version is left alone', () => {
   const db = new DatabaseSync(':memory:')
   db.exec(`PRAGMA user_version = ${MIGRATIONS.length + 1}`)

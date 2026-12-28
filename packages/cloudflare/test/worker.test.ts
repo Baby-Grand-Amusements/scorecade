@@ -69,7 +69,7 @@ test('top rows are kept in Cloudflare’s cache, and a new score shows at once',
   await name(1, 'Ann')
   await early()
   const kept = async () =>
-    (await (await miniflare.getCaches() as unknown as { default: Cache }).default.match(`https://scores.example/cache/demo/points@1/${periodKeys(Date.now(), false).today}/${slot()}`))?.text()
+    (await (await miniflare.getCaches() as unknown as { default: Cache }).default.match(`https://scores.example/cache/rows/demo/points@1/${periodKeys(Date.now(), false).today}/${slot()}`))?.text()
   const shown = async () => (await call('GET', board)).body.rows.map(({ value }: { value: number }) => value)
   assert.deepEqual([await kept(), await shown()], [undefined, []])
   assert.equal(await kept(), '[]')
@@ -92,7 +92,7 @@ test('on workers.dev, where that cache isn’t promised, they are kept in memory
   await db.prepare('UPDATE bests SET value = 501').run()
   assert.deepEqual(await shown(), [500], 'from memory')
   const caches = await miniflare.getCaches() as unknown as { default: Cache }
-  assert.equal(await caches.default.match(`https://${options.host}/cache/demo/points@1/${periodKeys(Date.now(), false).today}/${slot()}`), undefined)
+  assert.equal(await caches.default.match(`https://${options.host}/cache/rows/demo/points@1/${periodKeys(Date.now(), false).today}/${slot()}`), undefined)
 })
 
 test('the daily cleanup deletes what is old', async (t) => {

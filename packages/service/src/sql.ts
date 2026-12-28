@@ -1,5 +1,5 @@
 import type { ModChange, Store } from './store.ts'
-import type { Period } from './types.ts'
+import type { Period, Ranks } from './types.ts'
 
 export interface SqlStatement {
   /** Its values are `?1`, `?2` and so on, and one may appear more than once. */
@@ -122,7 +122,7 @@ export function sqlStore(database: SqlDatabase): Store {
       ])]
     })
     const answer = (row: { person_id: string | null; result: string } | undefined) =>
-      row && (row.person_id === person.id ? { boards: JSON.parse(row.result) } : { error: 'used' as const })
+      row && (row.person_id === person.id ? JSON.parse(row.result) as { boards: Record<string, Ranks> } : { error: 'used' as const })
     const stored = sql('SELECT person_id, result FROM runs WHERE id = ?1', id)
     try {
       const done = await batch([
@@ -141,7 +141,7 @@ export function sqlStore(database: SqlDatabase): Store {
           board, periods[period], person.id, value, sort, now, id
         ))),
         seen(conn, person.id, now),
-        sql(`UPDATE runs SET result = ${dialect.object(ranks)} WHERE id = ?1`,
+        sql(`UPDATE runs SET result = ${dialect.object([["'boards'", dialect.object(ranks)]])} WHERE id = ?1`,
           id, person.id, ...PERIODS.map((period) => periods[period]), ...scores.flatMap((score) => [score.id, score.board])),
         stored
       ])
