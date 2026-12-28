@@ -62,7 +62,7 @@ git tag v0.1.0-beta.2
 git push origin v0.1.0-beta.2
 ```
 
-**This publishes it, and can't be taken back.** GitHub runs every check again, builds the packages, and publishes them on npm. If a check fails, or the tag isn't on `main`, nothing is published. Afterwards, `npm view scorecade dist-tags` shows what people get.
+**This publishes it, and can't be taken back.** GitHub runs every check again, builds the packages, and publishes them on npm. If a check fails, or the tag isn't on `main`, nothing is published. npm takes a few minutes to show a new version after that, even when the run on GitHub is green. Then `npm view scorecade dist-tags` shows what people get.
 
 If it stops halfway, for example because npm was down, run the failed job again. It skips what is already there.
 
