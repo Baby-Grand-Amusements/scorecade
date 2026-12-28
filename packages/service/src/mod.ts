@@ -24,7 +24,8 @@ const USAGE = `
   hide <run id>                take one run off every board, and bring back the best before it
   rename <player id> <name>    give a player another name
   block <player id>            hide a player and everything they post
-  unblock <player id>          show them again`
+  unblock <player id>          show them again
+  delete <player id>           delete a player and everything stored about them, for good`
 
 // Something the person typed that can't be done.
 class Mistake extends Error {}
@@ -36,6 +37,7 @@ const hexId = (what: string, length: number, text: string | undefined) => {
 const timeOf = (at: number) => new Date(at).toISOString().slice(0, 19).replace('T', ' ')
 
 interface Change {
+  question?: string
   preview: Row[]
   apply(): Promise<unknown>
 }
@@ -95,7 +97,12 @@ export async function moderate(words: string[], options: ModerateOptions): Promi
       return changePlayer(player, () => store.mod.rename({ player, ...cleaned }))
     }],
     block: [1, async ([text]) => setBlocked(text, true)],
-    unblock: [1, async ([text]) => setBlocked(text, false)]
+    unblock: [1, async ([text]) => setBlocked(text, false)],
+    delete: [1, async ([text]) => {
+      const player = hexId('player', 16, text)
+      const change = await changePlayer(player, () => store.mod.forget({ player }))
+      return { ...change, question: 'Delete this player and everything stored about them? There is no way back.' }
+    }]
   }
 
   const [command, ...rest] = words
@@ -121,7 +128,7 @@ export async function moderate(words: string[], options: ModerateOptions): Promi
     return 1
   }
   print(result.preview)
-  if (!(await confirm('Change this?'))) {
+  if (!(await confirm(result.question ?? 'Change this?'))) {
     print('Nothing changed.')
     return 0
   }

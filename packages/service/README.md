@@ -236,6 +236,7 @@ process.exitCode = await moderate(process.argv.slice(2), { config, store, confir
 | `hide <run id>` | Takes one run off every board, and brings back the player's best before it |
 | `rename <player id> <name>` | Gives a player another name |
 | `block <player id>`, `unblock <player id>` | Hides a player and everything they post, or shows them again |
+| `delete <player id>` | Deletes a player and everything stored about them, for good. For someone who asks you to, and can't do it from the browser they started in |
 
 A change shows what it will do and asks first. Hidden and blocked players still see their own scores, so nothing tells them. A player is flagged when their connection already made eight new players that day.
 

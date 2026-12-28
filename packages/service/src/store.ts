@@ -92,6 +92,8 @@ export interface Store {
     rename(request: { player: string; name: string; fold: string }): Promise<boolean>
     /** Hides a player and everything they post, or shows them again. False if there is no such player. */
     block(request: { player: string; blocked: boolean }): Promise<boolean>
+    /** Removes a player as `forget` does, whichever browser they use. False if there is no such player. */
+    forget(request: { player: string }): Promise<boolean>
   }
 }
 

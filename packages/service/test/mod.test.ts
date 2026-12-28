@@ -86,6 +86,22 @@ test('hide, rename, block and unblock', async () => {
   assert.equal(await mod('block', ann), 0)
 })
 
+test('delete removes a player for good, and says so before it does', async () => {
+  const { mod, table, text, asked, top, bob, decline, db } = await world()
+  const question = 'Delete this player and everything stored about them? There is no way back.'
+  assert.equal(await mod('delete', bob), 0)
+  assert.deepEqual([table(), asked], [[{ name: 'Bob', flagged: false, blocked: false, boards: 1, player: bob }], [question]])
+  assert.match(text(), /^Done\. Boards catch up within 15 seconds\.$/)
+  assert.deepEqual(await top(), [['Ann', 900_000]])
+  assert.equal(db.prepare('SELECT count(*) AS n FROM people').get()!.n, 1)
+  assert.equal(await mod('delete', bob), 1)
+  assert.equal(text(), 'Nothing matches that id.')
+  decline()
+  await mod('find', 'ann')
+  await mod('delete', table()[0]!.player as string)
+  assert.deepEqual([asked, text(), (await top()).length], [[question], 'Nothing changed.', 1])
+})
+
 test('anything that isn’t a command is refused before the store is asked', async () => {
   const store = new Proxy({} as Store, { get() { throw new Error('the store was asked') } })
   const hex = 'a'.repeat(16)
@@ -111,14 +127,16 @@ test('anything that isn’t a command is refused before the store is asked', asy
     [['rename', hex, 'admin'], /That name would be refused/],
     [['rename', runOf(1), 'Ann'], /A player id is 16/],
     [['block', `${hex}\n`], /A player id is 16/],
-    [['unblock', hex, 'x'], /Too many words after unblock/]
+    [['unblock', hex, 'x'], /Too many words after unblock/],
+    [['delete'], /A player id is 16/],
+    [['delete', hex, hex], /Too many words after delete/]
   ]
   for (const [words, message] of wrong) {
     const said: unknown[] = []
     const code = await moderate(words, { store, config, print: (what) => { said.push(what) }, confirm: async () => assert.fail('asked') })
     assert.equal(code, 1, words.join(' '))
     assert.match(String(said[0]), message)
-    assert.match(String(said[0]), /top <game> <board>[^]*unblock <player id>/, 'the list of commands')
+    assert.match(String(said[0]), /top <game> <board>[^]*delete <player id>/, 'the list of commands')
   }
 })
 
