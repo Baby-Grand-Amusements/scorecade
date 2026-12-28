@@ -13,6 +13,8 @@ Everything here came from adding Scorecade to three real games.
 - **Fixed:** a panel put on the page right before `finish()` was called showed the last round first, from the second round on.
 - **Fixed:** a key pressed during play and let go in the name box stayed down for the game.
 - **Fixed:** your own content inside `<score-panel>` changed size if it was sized in `cqw` or with `@container`.
+- **Fixed:** in a stacked panel that scrolls, as on a short phone held upright, the scores slid under your own content.
+- **Fixed:** with `layout="side"` and `no-scores`, your own content only got the left half.
 - **Better:** an empty `<score-panel>`, for a game that draws its results on a canvas, leaves no gap where the content would be.
 - **Better:** the panel is no taller for five players than for one.
 - **Better:** when the scores can't be reached, "Scores are napping" is there once and not twice.

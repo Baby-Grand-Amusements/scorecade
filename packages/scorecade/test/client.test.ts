@@ -530,6 +530,22 @@ test('an answer that arrives after someone else took over isn’t shown as their
   assert.deepEqual(scores.latest, { status: 'saved', boards: { points: RANKS } })
 })
 
+test('a player who is removed in another tab while their run is on its way: a name is asked for again', async () => {
+  const { backend, page, scores } = await setup()
+  await scores.setName('Ann')
+  const other = await page()
+  backend.override = async (name) => {
+    if (name !== 'save') return
+    backend.override = null
+    await other.forgetPlayer()
+  }
+  await play(scores)
+  assert.deepEqual([scores.player, scores.latest?.status], [null, 'needs-name'])
+  await scores.setName('Zed')
+  await settle()
+  assert.equal(scores.latest?.status, 'saved')
+})
+
 test('newPlayer leaves runs that are already saved with the first player', async () => {
   const { backend, scores } = await setup()
   await scores.setName('Ann')

@@ -599,8 +599,8 @@ export function createClient({ game, boards, storage: given, savedAs, text }: Re
   const own: Pick<Scores, 'game' | 'boards' | 'latest' | 'player' | 'players'> = {
     get game() { return game },
     get boards() { return boards },
-    // Nobody should read someone else's rank as their own.
-    get latest() { return !owner || owner === players.active()?.key ? latest : null },
+    // Nobody should read someone else's rank as their own. With no player at all, it may still need a name.
+    get latest() { return [undefined, owner].includes(players.active()?.key) ? latest : null },
     get player() {
       const player = players.active()
       return isNamed(player) ? { id: player.id, name: player.handle, tag: tagOf(player.id) } : null

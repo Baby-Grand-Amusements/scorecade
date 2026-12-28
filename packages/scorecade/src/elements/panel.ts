@@ -13,13 +13,15 @@ const css = `
 :host([waiting]) { visibility: hidden }
 .panel { display: grid; gap: calc(var(--score-gap, 12px) * 1.5) }
 .panel > * { min-width: 0 }
-/* Stays in view while the scores scroll beside it. Stacked, it has nowhere to go. */
-.own { position: sticky; top: 0; align-self: start }
+.own { align-self: start }
 .scores { display: flex; flex-direction: column; gap: var(--score-gap, 12px) }
 score-board { flex: 1 }
 [hidden] + .scores { grid-column: 1 / -1 }
 :host([layout=side]) .both, :host(:not([layout=stack])) .wide.both { grid-template-columns: 1fr 1fr }
+/* Stays in view while the scores scroll beside it. Below it, they would scroll through it. */
+:host([layout=side]) .own, :host(:not([layout=stack])) .wide .own { position: sticky; top: 0 }
 :host([no-scores]) { contain: none; width: auto }
+:host([no-scores]) .panel { display: block }
 :host([no-scores]) .scores { display: none }
 `
 const SETTINGS = ['board', 'period', 'rows']
