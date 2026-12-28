@@ -26,16 +26,24 @@ const ALLOW = [
 // Squeezing repeats would hide these, and digits here are not letters in disguise.
 const EXACT = /k{3}|1488/i
 
-// Whole names that could pass for the people who run the boards. "The Admin" and "Adm1n" count too.
-const OFFICIAL = ['admin', 'administrator', 'moderator', 'mod', 'owner', 'staff', 'official', 'support', 'system']
+// Whole names that could pass for the people who run the boards. "The Admin", "Adm1n" and "Admins 2" count too.
+const OFFICIAL = ['admin', 'administrator', 'moderator', 'mod', 'owner', 'staff', 'official', 'support', 'support team', 'system']
+// These do with any word beside them, as in "Site Admin".
+const TITLES = ['admin', 'administrator', 'moderator', 'mod', 'staff', 'official']
 const DIGITS: Record<string, string> = { 0: 'o', 1: 'i', 3: 'e', 4: 'a', 5: 's' }
 const squeeze = (name: string) => foldName(name).replace(/[ _-]/g, '')
 const withoutThe = (name: string) => name.replace(/^the/, '')
 const asLetters = (name: string) => name.replace(/[01345]/g, (digit) => DIGITS[digit]!)
-function isReserved(name: string, more: string[]) {
-  const readings = [squeeze(name), asLetters(squeeze(name))].map(withoutThe)
-  return [...OFFICIAL, ...more].some((reserved) => readings.includes(withoutThe(squeeze(reserved))))
+// A small L and a capital i look the same in many fonts.
+const look = (name: string) => withoutThe(name).replaceAll('l', 'i')
+function sounds(name: string, reserved: string[]) {
+  const plain = squeeze(name)
+  const bare = plain.replace(/\d+$/, '')
+  const readings = [plain, bare, bare.replace(/s$/, '')].flatMap((text) => [text, asLetters(text)]).map(look)
+  return reserved.some((word) => readings.includes(look(squeeze(word))))
 }
+const isReserved = (name: string, more: string[]) =>
+  sounds(name, [...OFFICIAL, ...more]) || name.split(/[ _-]+/).some((word) => sounds(word, TITLES))
 
 const words = new DataSet().addAll(englishDataset)
 for (const term of BLOCK) words.addPhrase((phrase) => phrase.addPattern(term))
@@ -46,11 +54,15 @@ function isRude(name: string) {
   const spaced = name.replace(/[_-]/g, ' ')
   const joined = name.replace(/[ _-]/g, '')
   if (EXACT.test(joined)) return true
+  // Without what is often put around a word, as in "xXwordXx" or "theword99". Not the start of "therapist".
+  const bare = joined.replace(/^[\dx]+|[\dx]+$/gi, '').replace(/^the(?!rap)/i, '').replace(/^x+/i, '')
+  // Every letter twice.
+  const single = /^(?:(.)\1)+$/i.test(bare) ? bare.replace(/(.)\1/gi, '$1') : bare
   // The package reads 0, 1, 3, 4, 5, 6 and 7 as letters, but not these two.
   const letters = (text: string) => text.replaceAll('8', 'b').replaceAll('9', 'g')
   // Some use l for i, and q for g. An l beside an i is a real one, as in "flicker" or "sharklike".
   const lookalikes = (text: string) => letters(text).replace(/(?<!i)l(?!i)/gi, 'i').replace(/q/gi, 'g')
-  return [name, spaced, joined, letters(spaced), letters(joined), lookalikes(spaced), lookalikes(joined)]
+  return [spaced, joined, bare, single].flatMap((text) => [text, letters(text), lookalikes(text)]).concat(name)
     .some((text) => matcher.hasMatch(text))
 }
 

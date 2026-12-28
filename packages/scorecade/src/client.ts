@@ -104,7 +104,8 @@ type Answer<T> = { ok: true; value: T } | { ok: false; error: ReturnType<typeof 
 
 const isRanked = (value: unknown) => isObject(value) && Number.isSafeInteger(value.rank) && Number.isSafeInteger(value.value)
 // Some servers number their players.
-const isRow = (row: unknown) => isObject(row) && ['string', 'number'].includes(typeof row.id) && Number.isSafeInteger(row.value)
+const isText = (value: unknown) => ['string', 'number'].includes(typeof value)
+const isRow = (row: unknown) => isObject(row) && isText(row.id) && Number.isSafeInteger(row.value)
 
 // Gives something time to finish, but never more than players would notice.
 export async function soon(work: Promise<unknown>) {
@@ -132,13 +133,15 @@ export function readOptions(options: unknown) {
     })
   }
   const address = url === undefined ? null : readUrl(url)
-  if (address && storage) throw mistake('url and storage both say where scores go. Use one of them.')
+  if (address && storage) throw mistake('use url or storage, not both.')
   if (savedAs !== undefined && (typeof savedAs !== 'string' || !savedAs)) throw mistake('savedAs needs to be a name.')
   return {
     game,
     boards: readBoards(options.boards),
     storage: address ? serviceStorage(address) : (storage as ScoreStorage | undefined),
-    savedAs: (savedAs as string | undefined) ?? `scorecade:v1:${address ?? game}`,
+    // A name that was given for this device only must not reach a server that the game gets later. So those
+    // are kept apart, and the player is asked again.
+    savedAs: (savedAs as string | undefined) ?? `scorecade:v1:${address ?? game}${!storage || (storage as ScoreStorage).onDevice ? '' : '/storage'}`,
     text: readText(options.text)
   }
 }
@@ -382,7 +385,7 @@ export function createClient({ game, boards, storage: given, savedAs, text }: Re
     return all.flatMap(([id, value]): [Board, number][] => {
       const board = boardOf(id)
       if (!board) warn(`this game ${hasNo('board', id, boards)}`)
-      else if (!Number.isSafeInteger(value)) warn(`the score ${JSON.stringify(value) ?? value} for "${id}" isn't a whole number, so it isn't counted.`)
+      else if (!Number.isSafeInteger(value)) warn(`the score ${JSON.stringify(value) ?? value} for "${id}" isn't a whole number.`)
       else return [[board, value as number]]
       return []
     })
@@ -509,10 +512,10 @@ export function createClient({ game, boards, storage: given, savedAs, text }: Re
     const good = top.value.filter(isRow)
     if (good.length < top.value.length && !failing.has('rows')) {
       failing.add('rows')
-      warn('storage.top gave rows without an id, or without a whole number as value.')
+      warn('storage.top gave rows without an id or a whole number as value.')
     }
     const rows = good.slice(0, most)
-      .map(({ id, name, value }, index): BoardRow => ({ rank: index + 1, id: String(id), name: String(name ?? '?'), value, tag: tagOf(id) }))
+      .map(({ id, name, value }, index): BoardRow => ({ rank: index + 1, id: String(id), name: isText(name) ? String(name) : '?', value, tag: tagOf(id) }))
     const row = rows.find((entry) => entry.id === player?.id) ?? (mine?.ok ? mine.value : null)
     return { rows, me: row ? { rank: row.rank, value: row.value } : null, offline: false, sure: !mine || mine.ok }
   }
@@ -573,8 +576,9 @@ export function createClient({ game, boards, storage: given, savedAs, text }: Re
   }
 
   function refreshBoards(ids?: string[]) {
-    for (const name of kept.keys()) if (!ids || ids.includes(JSON.parse(name)[0])) kept.delete(name)
-    for (const poller of pollers.values()) if (!ids || ids.includes(poller.board)) poller.ask()
+    const asked = (board: string) => !ids || ids.includes(board)
+    for (const name of kept.keys()) if (asked(JSON.parse(name)[0])) kept.delete(name)
+    for (const poller of pollers.values()) if (asked(poller.board)) poller.ask()
   }
   function playersChanged() {
     changed()

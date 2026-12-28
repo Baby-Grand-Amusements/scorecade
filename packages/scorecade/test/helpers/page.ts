@@ -70,7 +70,7 @@ export const play = (scores: Scores, values: Record<string, number> = { points: 
 
 export const savedNames = (local: Storage) => Array.from({ length: local.length }, (_, index) => local.key(index)!)
 export const waitingIn = (local: Storage) => savedNames(local).filter((name) => name.includes(':pending:'))
-export const playersIn = (local: Storage, savedAs = 'scorecade:v1:demo') => JSON.parse(local.getItem(`${savedAs}:players`)!)
+export const playersIn = (local: Storage, savedAs = 'scorecade:v1:demo/storage') => JSON.parse(local.getItem(`${savedAs}:players`)!)
 
 export const settle = async () => {
   for (let i = 0; i < 20; i++) await new Promise(setImmediate)

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { sqlStore } from '../src/sql.ts'
 import type { Store } from '../src/store.ts'
 import { storeTests } from '../src/testing.ts'
-import { connect, startD1 } from './helpers/d1.ts'
+import { batch, connect, startD1 } from './helpers/d1.ts'
 
 // The same base store on Cloudflare's database. Only the connection differs from SQLite.
 const { db, empty, close } = await startD1()
@@ -18,7 +18,7 @@ const name = (store: Store, keyHash: string, fold: string) =>
 
 test('counting a rank reads one row for each player ahead, because D1 bills by rows read', async () => {
   const many = 'WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 1005)'
-  await db.batch([
+  await batch(db, [
     db.prepare(`${many} INSERT INTO people (id, handle, fold, owner_key, created_at) SELECT 'p' || i, 'P' || i, 'p' || i, 'k' || i, 0 FROM n`),
     db.prepare(`${many} INSERT INTO bests (board_key, period, person_id, value, sort_value, achieved_at, run_id)
       SELECT 'b', 'all', 'p' || i, 1000 + i, -1000 - i, 0, 's' || i FROM n`)
@@ -40,7 +40,7 @@ test('counting a rank reads one row for each player ahead, because D1 bills by r
 test('a new player costs few rows, however many came before them', async () => {
   const many = 'WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 1500)'
   const people = 'INSERT INTO people (id, handle, fold, owner_key, conn, created_at)'
-  await db.batch([
+  await batch(db, [
     db.prepare(`${many} ${people} SELECT 'p' || i, 'P', 'p' || i, 'k' || i, 'home', ?1 FROM n`).bind(NOON),
     db.prepare(`${many} INSERT INTO connections (conn, person_id, seen_at) SELECT 'home', 'p' || i, ?1 FROM n`).bind(NOON),
     db.prepare(`${many} ${people} SELECT 'c' || i, 'Cat', 'cat', 'd' || i, 'x' || i, ?1 FROM n`).bind(NOON) // a popular name, used elsewhere

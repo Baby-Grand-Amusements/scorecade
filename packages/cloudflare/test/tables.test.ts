@@ -32,11 +32,12 @@ test('each change is made once, and looking changes nothing', async (t) => {
 test('a database that Wrangler made goes on from where it is', async (t) => {
   const { db, tables, list } = await empty(t)
   // What Wrangler runs for its first migration.
-  await db.batch([
+  const first = [
     db.prepare('CREATE TABLE IF NOT EXISTS "d1_migrations"(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE, applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL)'),
     ...MIGRATIONS[0]!.replace(/--.*$/gm, '').split(';').filter((sql) => sql.trim()).map((sql) => db.prepare(sql)),
     db.prepare("INSERT INTO d1_migrations (name) VALUES ('0001_start.sql')")
-  ])
+  ]
+  assert.equal((await db.batch(first)).length, first.length)
   assert.deepEqual(await makeTables(tables), ['0002_earlier_bests.sql'])
   assert.deepEqual(await list('SELECT name FROM d1_migrations ORDER BY id'), NAMES)
 })
