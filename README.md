@@ -2,7 +2,7 @@
 
 Scoreboards for browser games: one tag for the whole results screen, and scores kept wherever you like.
 
-> **Not released yet.** The first two packages are built and tested, but aren't on npm. The third is still to come.
+> **Not released yet.** All three packages are built and tested, but aren't on npm.
 
 ```html
 <score-panel>
@@ -15,7 +15,7 @@ Scoreboards for browser games: one tag for the whole results screen, and scores 
 |---|---|---|
 | [`scorecade`](packages/scorecade) | The components, with scores kept in the browser, in the service below, or in your own storage | Built |
 | [`@scorecade/service`](packages/service) | A scoring service to share scores between players. Runs on Node.js, Bun, Deno and Cloudflare, with SQLite or a database you connect | Built |
-| `@scorecade/cloudflare` | That service on your own Cloudflare account, ready to deploy | Next |
+| [`@scorecade/cloudflare`](packages/cloudflare) | That service on your own Cloudflare account, with its OpenTofu files and commands to try it, deploy it and moderate it | Built, but not deployed yet |
 
 Start with the [quick start](packages/scorecade#quick-start), or open [`examples/plain/index.html`](examples/plain/index.html) after building. [`examples/node`](examples/node) is a server for it. What the service answers is in the [API](docs/api.md), and what it stores is in [What is stored](docs/privacy.md). How it all fits together is in the [design](docs/design/2026-12-27-scorecade-design.md).
 

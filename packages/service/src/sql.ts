@@ -171,6 +171,15 @@ export function sqlStore(database: SqlDatabase): Store {
     return row ? { rank: row.rank, value: row.value } : null
   }
 
+  // The player goes last, so that this can be done again if a database ever stops halfway.
+  const removal = (person: string) => [
+    sql('DELETE FROM bests WHERE person_id = ?1', person),
+    sql('UPDATE runs SET person_id = NULL, scores = NULL, result = NULL WHERE person_id = ?1', person),
+    sql('DELETE FROM connections WHERE person_id = ?1', person),
+    sql('DELETE FROM browsers WHERE person_id = ?1', person),
+    sql('DELETE FROM people WHERE id = ?1', person)
+  ]
+
   const forget: Store['forget'] = async ({ keyHash }) => {
     const person = await personOf(keyHash)
     if (!person) return { boards: [] }
@@ -178,14 +187,7 @@ export function sqlStore(database: SqlDatabase): Store {
       await batch([sql('DELETE FROM browsers WHERE key_hash = ?1', keyHash)])
       return { boards: [] }
     }
-    const [boards] = await batch([
-      boardsOf(person.id),
-      sql('DELETE FROM bests WHERE person_id = ?1', person.id),
-      sql('UPDATE runs SET person_id = NULL, scores = NULL, result = NULL WHERE person_id = ?1', person.id),
-      sql('DELETE FROM connections WHERE person_id = ?1', person.id),
-      sql('DELETE FROM browsers WHERE person_id = ?1', person.id),
-      sql('DELETE FROM people WHERE id = ?1', person.id)
-    ])
+    const [boards] = await batch([boardsOf(person.id), ...removal(person.id)])
     return { boards: keys(boards) }
   }
 
@@ -271,7 +273,8 @@ export function sqlStore(database: SqlDatabase): Store {
       rename: ({ player, name, fold }) => changePlayer(player, sql('UPDATE people SET handle = ?1, fold = ?2 WHERE id = ?3', name, fold, player)),
       block: ({ player, blocked }) => changePlayer(player,
         sql('UPDATE people SET blocked = ?1 WHERE id = ?2', blocked ? 1 : 0, player),
-        sql('UPDATE bests SET blocked = ?1 WHERE person_id = ?2', blocked ? 1 : 0, player))
+        sql('UPDATE bests SET blocked = ?1 WHERE person_id = ?2', blocked ? 1 : 0, player)),
+      forget: async ({ player }) => (await batch([{ ...exists, values: [player] }, ...removal(player)]))[0]!.length > 0
     }
   }
 }

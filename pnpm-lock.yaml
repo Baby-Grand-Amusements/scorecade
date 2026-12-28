@@ -191,6 +191,25 @@ importers:
         specifier: workspace:^
         version: link:../../packages/service
 
+  packages/cloudflare:
+    dependencies:
+      '@scorecade/service':
+        specifier: workspace:*
+        version: link:../service
+      esbuild:
+        specifier: 0.28.2
+        version: 0.28.2
+      miniflare:
+        specifier: 5.20261217.1
+        version: 5.20261217.1(@types/node@22.20.8)
+    devDependencies:
+      '@types/node':
+        specifier: ^22.20.8
+        version: 22.20.8
+      typescript:
+        specifier: 7.1.2
+        version: 7.1.2
+
   packages/scorecade:
     devDependencies:
       '@types/node':

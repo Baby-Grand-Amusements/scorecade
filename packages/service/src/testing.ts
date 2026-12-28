@@ -362,6 +362,23 @@ const tests: Record<string, (store: Store, on: ReturnType<typeof visit>) => Prom
     same(await store.mod.rename({ player: id, name: 'Cat Fan', fold: 'cat fan' }), true)
     same([await top(), (await store.mod.players({ text: 'cat f' })).length], [[['Cat Fan', 900]], 1])
     same(await store.mod.rename({ player: 'nobody', name: 'Cat', fold: 'cat' }), false)
+  },
+  'moderators can delete a player and everything about them': async (store, { join, post, ranks, top }) => {
+    const { id } = await join('a', 'Ann', { conn: 'home' })
+    await join('b', 'ann', { conn: 'home' }) // another browser of theirs
+    await join('c', 'Cat')
+    await post('a', 900, { run: 'one' })
+    await post('b', 950, { run: 'two' })
+    await post('c', 100)
+    same(await store.mod.forget({ player: id }), true)
+    same([await top(), await top({ period: 'all' }), await store.mod.players({ id })], [[['Cat', 100]], [['Cat', 100]], []])
+    same((await store.mod.runs({ flagged: false, limit: 30 })).map(({ name }) => name), ['Cat'])
+    same([await post('a', 1), await post('b', 1)], Array(2).fill({ error: 'unknown-player' }), 'their browsers')
+    same(await post('c', 5_000, { run: 'one' }), { error: 'used' }, 'their run')
+    const again = await join('d', 'Ann', { conn: 'home' })
+    same([again.joined, again.id === id], [false, false], 'the same name on the same connection')
+    same(await ranks(post('d', 200)), { today: 1, week: 1, all: 1, newBest: true })
+    same(await store.mod.forget({ player: id }), false)
   }
 }
 

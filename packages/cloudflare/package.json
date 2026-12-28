@@ -1,0 +1,54 @@
+{
+  "name": "@scorecade/cloudflare",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Shared scoreboards for browser games on your own Cloudflare account, ready to deploy.",
+  "type": "module",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dills122/scorecade.git",
+    "directory": "packages/cloudflare"
+  },
+  "homepage": "https://github.com/dills122/scorecade/tree/main/packages/cloudflare#readme",
+  "bugs": "https://github.com/dills122/scorecade/issues",
+  "keywords": [
+    "leaderboard",
+    "highscore",
+    "scoreboard",
+    "browser-game",
+    "cloudflare-workers",
+    "opentofu"
+  ],
+  "engines": {
+    "node": ">=22.19"
+  },
+  "bin": {
+    "scorecade-cloudflare": "./dist/cli.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/types/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "template"
+  ],
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc -p .",
+    "test": "node scripts/build.mjs && node --test 'test/*.test.ts'"
+  },
+  "dependencies": {
+    "@scorecade/service": "workspace:*",
+    "esbuild": "0.28.2",
+    "miniflare": "5.20261217.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "typescript": "7.1.2"
+  }
+}
