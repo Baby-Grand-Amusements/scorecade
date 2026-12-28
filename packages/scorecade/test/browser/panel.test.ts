@@ -380,6 +380,34 @@ test('it is as tall from the start as with the name form open, so nothing moves 
   }
 })
 
+test('on a short, narrow screen everything scrolls together, and nothing slides over anything else', async (t) => {
+  const { page, play, open, panel } = await setup(t, { viewport: { width: 360, height: 400 } })
+  await play({ points: 500 })
+  await open()
+  for (const layout of ['auto', 'stack']) {
+    await panel.evaluate((element, layout) => element.setAttribute('layout', layout), layout)
+    const scrolled = await page.evaluate(() => {
+      const dialog = document.querySelector('dialog')!
+      dialog.scrollTop = 150
+      return dialog.scrollTop
+    })
+    assert.equal(scrolled, 150)
+    const { own, scores } = await place(page)
+    assert.ok(own.top < 0 && own.top + own.height <= scores.top, `${layout}: ${JSON.stringify({ own, scores })}`)
+  }
+})
+
+test('with only the game’s own content, that has the whole width in every layout', async (t) => {
+  const { page, play, panel } = await setup(t, { body: `<score-panel>${OWN}</score-panel>` })
+  await play({ points: 500 })
+  await panel.evaluate((element) => element.toggleAttribute('no-scores', true))
+  for (const layout of ['auto', 'side', 'stack']) {
+    await panel.evaluate((element, layout) => element.setAttribute('layout', layout), layout)
+    const { panel: whole, own } = await place(page)
+    assert.deepEqual([own.width, own.height], [whole.width, whole.height], layout)
+  }
+})
+
 test('on a short, wide screen the scores scroll and the game’s own content stays in view', async (t) => {
   const { page, play, open } = await setup(t, { viewport: { width: 800, height: 300 } })
   await play({ points: 500 })
