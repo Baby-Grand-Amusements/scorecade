@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
 import type { Browser, Page } from 'playwright'
-import { cells, has, type Lab, startLab } from '../../../scorecade/test/helpers/browser.ts'
+import { cells, has, type Lab, refused, startLab } from '../../../scorecade/test/helpers/browser.ts'
 
 const path = (name: string) => fileURLToPath(new URL(`../../../../${name}`, import.meta.url))
 const freePort = () => new Promise<number>((resolve) => {
@@ -104,7 +104,7 @@ test('one line in the example shares its scores between browsers', async (t) => 
   await has(entry(ann.page), 'Nice run! Want it on the board?')
   assert.doesNotMatch(await entry(ann.page).innerText(), /stay on this device/)
   await choose(ann.page, 'shit')
-  await has(entry(ann.page), 'Try a different name.')
+  await refused(entry(ann.page), 'Try a different name.')
   await choose(ann.page, 'Ann')
   await has(entry(ann.page), "You're #1 today. New best!")
   await has(rows(ann.page), 'Ann')

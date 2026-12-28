@@ -122,6 +122,17 @@ export async function openPage(t: TestContext, { browser, page: serve }: Lab, {
 }
 
 export const has = (locator: Locator, text: string) => locator.filter({ hasText: text }).first().waitFor()
+// The form always holds a hidden copy of whatever it may say about a name, so only the message itself counts.
+export const refused = (entry: Locator, text: string) => has(entry.locator('#problem'), text)
+// The form slides in when a round is over, and a slow computer needs longer for it than any fixed wait.
+export async function atRest(page: Page) {
+  await page.waitForTimeout(200)
+  await page.waitForFunction(() => {
+    const panel = document.querySelector('score-panel')!.shadowRoot!
+    return [panel, ...[...panel.querySelectorAll('score-entry, score-board')].map((element) => element.shadowRoot!)]
+      .every((root) => root.getAnimations().every(({ playState }) => playState !== 'running'))
+  })
+}
 export const cells = (rows: Locator) =>
   rows.evaluateAll((all) => all.map((row) => [...(row as HTMLTableRowElement).cells].map((cell) => cell.innerText.trim())))
 

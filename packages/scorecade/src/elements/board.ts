@@ -243,10 +243,12 @@ export class ScoreBoard extends ScoresElement {
     else glide(this.#box, change)
   }
 
-  // The old rows fade out over the new ones as those fade in.
+  // The old rows fade out over the new ones as those fade in. Those that stay the same don't, or they would go
+  // pale for a moment.
   #replace(lines: Line[], message: string[]) {
+    const before = [this.#message.cloneNode(true) as HTMLElement, ...this.#body.children as unknown as HTMLElement[]]
     const old = h('div', { class: 'rows ghost', 'aria-hidden': 'true' },
-      this.#message.cloneNode(true), h('table', {}, h('tfoot', {}, ...this.#body.children)))
+      before[0]!, h('table', {}, h('tfoot', {}, ...before.slice(1))))
     const { you } = inside(this.#scores).text
     this.#body.replaceChildren(
       ...lines.map(({ mine, apart, rank, name, value }) =>
@@ -261,10 +263,13 @@ export class ScoreBoard extends ScoresElement {
     this.#message.classList.remove('soon')
     this.#say(message)
     this.#rows.append(old)
+    ;[this.#message, ...this.#body.children].forEach((element, index) => {
+      const was = before[index]
+      if (was?.outerHTML === element.outerHTML) was.style.visibility = 'hidden'
+      else fade(element)
+    })
     const leaving = fade(old, 1, 0)
     if (!leaving) return old.remove()
     leaving.onfinish = leaving.oncancel = () => old.remove()
-    fade(this.#table)
-    fade(this.#message)
   }
 }

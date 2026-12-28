@@ -3,7 +3,7 @@
 Scoreboards for browser games. One tag gives you the whole results screen: your own "Game over", a form for the player's name, and the board. Scores stay in the browser until you give it the address of a service, so there is no server to set up first.
 
 - Works with any framework, or none. The parts are web components.
-- No dependencies. About 17 KB to load, or 42 KB inside a game that is one file.
+- No dependencies. About 17 KB to load, or 45 KB inside a game that is one file.
 - Your game never waits more than 0.8 seconds for it, and never breaks because of it.
 
 > **This is a beta.** Details can still change before 0.1.0. The [changelog](https://github.com/dills122/scorecade/blob/main/CHANGELOG.md) says what did.
@@ -59,7 +59,7 @@ Call `scores.start()` again for each new round. That's all of it.
 The plain script does the same, and defines `Scorecade`.
 
 ```html
-<script src="https://cdn.jsdelivr.net/npm/scorecade@0.1.0-beta.4/dist/scorecade.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/scorecade@0.1.0-beta.5/dist/scorecade.js"></script>
 <script>
   const scores = Scorecade.createScores({
     game: 'ann-space-race',
@@ -120,9 +120,26 @@ If you wait for `finish`, as above, the panel is complete the moment you show it
 | `no-scores` | Shows only your own content, for a dialog that is also your pause or help screen, or comes between two levels. Add and remove it as you like |
 | `game` | Which game, if the page has more than one |
 
-**A game that draws its results on a canvas** can leave the panel empty, and the scores get all of it. Draw your results once `finish` is done, along with showing the panel.
+**A game that draws its results on a canvas** can leave the panel empty, and the scores get all of it. The name box doesn't take the keyboard until somebody clicks it. Draw your results once `finish` is done, along with showing the panel. If the game draws every frame, do both in the same one:
 
-**It keeps the same height** while a name is typed and while the boards change, so it has room for the name form and for as many players as `rows` says. If something needs more, such as the names of a whole family, it grows and stays that way until it is closed.
+```js
+let ready = true
+
+function roundEnds() {
+  ready = false
+  run.finish({ score: 18450 }).then(() => { ready = true })
+}
+
+function frame() {
+  if (ready) { // until then, the last picture of the game stays
+    draw()
+    panel.hidden = !over
+  }
+  requestAnimationFrame(frame)
+}
+```
+
+**Nothing in it moves** while a name is typed, refused or saved, or while the boards change. So there is always room for the name form, and for as many players as `rows` says. If something needs more, such as the names of a whole family, it grows and stays that way until it is closed.
 
 **On a low screen,** such as a phone held sideways, ask for fewer `rows`, or put the name form beside the board:
 
@@ -176,9 +193,15 @@ Three themes come with it, to use or to copy: `scorecade/themes/plain.css`, `neo
 
 Restyle one piece with `::part()`, as in `score-panel::part(title) { color: tomato }`.
 
-- The panel: `content`, `scores`, and `box` for the frame around the form and the board.
-- The board: `title`, `tabs`, `tab`, `row`, `me` (the player's own row), `rank`, `name`, `value`, `message`.
+- The panel: `content`, `scores`, and `box` for the frame around the form and the board. For only one of them, use `form-box` or `board-box`.
+- The board: `title`, `tabs`, `tab`, `row`, `me` (the player's own row), `rank`, `name`, `value`, `message`. For taller rows, give `rank`, `name` and `value` some padding.
 - The name form: `form`, `input`, `button`, `link`, `message`.
+
+Small text in a row, such as the rank, has the color `--score-muted`. If you give the player's own row a dark background, set that as well: `score-panel::part(me) { background: #121833; --score-muted: #fff }`.
+
+**A font inside your page's own CSS** only starts loading when something uses it, which would be the results. Load it earlier, so that the letters don't change in front of the player: `document.fonts.load('16px "My Font"')`.
+
+**A picture in the panel's CSS,** such as a frame, can come a moment after the letters for the same reason, even if it is part of the file. Use it somewhere on the page from the start, where nobody sees it: `canvas { background: url(frame.svg) 0 0 / 0 }`.
 
 ### Words
 
@@ -223,7 +246,7 @@ staysWith:      That score stays with {name}.
 nameLabel:      Your name on the board
 namePublic:     Everyone can see this. Don't use your full name.
 nameOnDevice:   Names stay on this device.
-nameFormat:     Use 2 to 16 letters from A to Z. Spaces, - and _ are fine, and up to 6 numbers.
+nameFormat:     Use 2 to 16 letters from A to Z.
 nameRefused:    Try a different name.
 nameSlowDown:   Wait a moment, then try again.
 save:           Save
@@ -264,8 +287,11 @@ It draws now and whenever something changes, until you call `stop()`.
 | `scores.top(board, { period, limit })` | Loads a board once |
 | `scores.best(board)` | The best on this device, or `null`. Whoever played it, with or without a name, and also after "Remove my scores" |
 | `scores.format(board, value)` | A score the way the board shows it, such as `1:33.40`. A dash for `null` |
-| `scores.player`, `scores.players` | Who is playing, and everyone on this browser |
-| `setName`, `skip`, `newPlayer`, `switchPlayer`, `forgetPlayer` | What the name form does, for your own form |
+| `scores.player`, `scores.players` | Who is playing, or `null` until they have a name, and everyone on this browser |
+| `await scores.setName('Ann')` | Saves the name and the scores that wait for it. Gives `{ ok: true }`, or `{ ok: false, reason }` |
+| `scores.newPlayer()` | Someone else plays now. They choose their name after a round |
+| `scores.switchPlayer(index)` | One of `scores.players` plays now |
+| `scores.skip()`, `await scores.forgetPlayer()` | Keeps the last score off the board, or removes the player and all their scores |
 
 What `finish` gives you:
 
