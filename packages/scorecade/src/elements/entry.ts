@@ -109,6 +109,9 @@ export class ScoreEntry extends ScoresElement {
     })
   }
 
+  /** How tall it is by itself, however tall its place is. */
+  ownHeight = () => heightOf(this.#box)
+
   #onChange = () => {
     if (this.#sending) {
       this.#note = ''
@@ -205,13 +208,15 @@ export class ScoreEntry extends ScoresElement {
   }
 
   // Everything is built once and then shown or hidden, so typing is never interrupted.
+  // While a name is being saved nothing changes, or the form would be another one for as long as Enter is down.
   #show() {
+    if (this.#saving) return
     const { latest, player, players } = this.#scores
     const text = this.#text
     const needsName = latest?.status === 'needs-name'
     // While a newer run is on its way, an open form stays open.
     const wanted = needsName || (this.#sending && !this.#form.hidden)
-    const form = !this.#asking && ((!player && wanted) || this.#editing || this.#saving)
+    const form = !this.#asking && ((!player && wanted) || this.#editing)
 
     const says = this.#note || this.#describe(latest)
     if (this.#result.textContent !== says) this.#result.textContent = says
@@ -306,7 +311,10 @@ export class ScoreEntry extends ScoresElement {
     this.#save.removeAttribute('aria-disabled')
     if (answer.ok) return this.#update()
     // Set again even if it is the same, so that it is read out again.
-    glide(this.#box, () => { this.#problem.textContent = this.#wrong(answer) })
+    glide(this.#box, () => {
+      this.#show()
+      this.#problem.textContent = this.#wrong(answer)
+    })
     fade(this.#problem)
   }
 

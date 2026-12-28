@@ -59,7 +59,7 @@ Call `scores.start()` again for each new round. That's all of it.
 The plain script does the same, and defines `Scorecade`.
 
 ```html
-<script src="https://cdn.jsdelivr.net/npm/scorecade@0.1.0-beta.4/dist/scorecade.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/scorecade@0.1.0-beta.5/dist/scorecade.js"></script>
 <script>
   const scores = Scorecade.createScores({
     game: 'ann-space-race',
