@@ -1,0 +1,12 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "types": ["node"],
+    "lib": ["es2022", "dom", "dom.iterable", "dom.asynciterable"],
+    "paths": {
+      "@scorecade/service": ["../service/src/index.ts"],
+      "@scorecade/service/*": ["../service/src/*.ts"]
+    }
+  },
+  "include": ["src", "test"]
+}
