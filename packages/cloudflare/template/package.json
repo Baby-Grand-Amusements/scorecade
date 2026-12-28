@@ -1,0 +1,15 @@
+{
+  "name": "my-scores",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "scorecade-cloudflare dev",
+    "plan": "scorecade-cloudflare plan",
+    "deploy": "scorecade-cloudflare deploy",
+    "check": "scorecade-cloudflare check",
+    "mod": "scorecade-cloudflare mod"
+  },
+  "dependencies": {
+    "@scorecade/cloudflare": "*"
+  }
+}
