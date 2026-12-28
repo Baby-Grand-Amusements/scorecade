@@ -36,8 +36,9 @@ score-board { flex: 1 1 auto }
 .strip { font-size: var(--score-size, 16px); height: 1em; margin-bottom: -1em }
 [hidden] + .scores { grid-column: 1 / -1 }
 :host([layout=side]) .both, :host(:not([layout=stack])) .wide.both { grid-template-columns: 1fr 1fr }
-/* Stays in view while the scores scroll beside it. Below it, they would scroll through it. */
-:host([layout=side]) .own, :host(:not([layout=stack])) .wide .own { position: sticky; top: 0 }
+/* Stays in view while the scores scroll beside it. Below it, they would scroll through it. Without them there is
+   no reason to, and it would cover a close button that comes before the panel. */
+:host([layout=side]:not([no-scores])) .both .own, :host(:not([layout=stack]):not([no-scores])) .wide.both .own { position: sticky; top: 0 }
 :host([no-scores]) { contain: none; width: auto }
 :host([no-scores]) .panel { display: block }
 :host([no-scores]) .scores { display: none }
