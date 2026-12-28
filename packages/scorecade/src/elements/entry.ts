@@ -238,7 +238,7 @@ export class ScoreEntry extends ScoresElement {
   }
 
   #describe(latest: RunResult | null): string {
-    const { sending, askName, sentLater, offline, kept } = this.#text
+    const { sending, askName, sentLater, kept } = this.#text
     switch (latest?.status) {
       case 'needs-name':
         return askName
@@ -247,7 +247,7 @@ export class ScoreEntry extends ScoresElement {
       case 'waiting':
         return latest.reason === 'sending' ? sending : sentLater
       case 'kept':
-        return latest.reason === 'offline' ? offline : latest.reason === 'no-score' ? '' : kept
+        return latest.reason === 'no-score' ? '' : kept // why, if the storage is down, is on the board
       default:
         return ''
     }

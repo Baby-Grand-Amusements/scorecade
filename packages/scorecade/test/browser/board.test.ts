@@ -58,7 +58,7 @@ test('a storage that is down: the scores are napping, and the personal best stil
   await has(board, 'Scores are napping. Your best still counts here.')
   await has(board, 'Your best: 1,234')
   await play({ points: 5_000 })
-  await has(status, 'Scores are napping. Your best still counts here.')
+  await has(status, 'This score stays on this device.')
   assert.equal(await input.isVisible(), false)
   assert.equal(await page.evaluate(() => (window as any).scores.best('points')), 5_000)
 })
