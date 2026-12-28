@@ -65,12 +65,42 @@ test('a change counts at once, and a mistake leaves the last good settings runni
   assert.equal(await play(101), 200)
 })
 
+test('a mistake that only Cloudflare’s runtime notices changes nothing, and is said once', async (t) => {
+  const { folder, write } = await project(t)
+  const { call, hears, said, url } = await started(t, folder, await freePort())
+  said.length = 0
+  const status = async () => (await call('GET', '/v1/boards/demo/points')).status
+  // Without a break: a request every few milliseconds, all the way through.
+  let watching = true
+  const seen: (number | string)[] = []
+  const watch = (async () => { while (watching) { seen.push(await status().catch((error) => error.cause?.code ?? error.name)); await new Promise((resolve) => setTimeout(resolve, 20)) } })()
+  await write('scores.config.js', `const id = crypto.randomUUID()\n${CONFIG.replace("name: 'Points'", 'name: `Points ${id.length}`')}`)
+  for (let i = 0; i < 100 && said.length === 0; i++) await new Promise((resolve) => setTimeout(resolve, 50))
+  await new Promise((resolve) => setTimeout(resolve, 1_500))
+  watching = false
+  await watch
+  assert.deepEqual([...new Set(seen)], [200], url)
+  assert.equal(said.length, 1, said.join('\n'))
+  assert.match(said[0]!, /^Cloudflare's runtime can't start this: Error: Disallowed operation called within global scope\. .*\nThe last settings that worked are still in use\.$/)
+  said.length = 0
+  await write('scores.config.js', CONFIG)
+  await hears(/^Your settings changed/m)
+  assert.equal(await status(), 200)
+
+  await write('worker.js', 'nope.nope()\nexport default {}\n')
+  await hears(/^Cloudflare's runtime can't start this: ReferenceError: nope is not defined\n/m)
+  await assert.rejects(dev(openProject(folder), { port: await freePort(), print() {} }), /^Error: Cloudflare's runtime can't start this: ReferenceError: nope is not defined$/)
+})
+
 test('a port that is taken, and settings that are wrong from the start', async (t) => {
   const { folder, write } = await project(t)
-  const other = createServer()
-  const port = await new Promise<number>((resolve) => { other.listen(0, '127.0.0.1', () => resolve((other.address() as { port: number }).port)) })
-  t.after(() => { other.close() })
-  await assert.rejects(dev(openProject(folder), { port, print() {} }), new RegExp(`^Error: Port ${port} is in use already\\. Choose another, such as: npm run dev -- --port ${port + 1}$`))
+  // Browsers try both for "localhost", so either one could answer in place of the service.
+  for (const host of ['127.0.0.1', '::1']) {
+    const other = createServer()
+    const port = await new Promise<number>((resolve) => { other.listen(0, host, () => resolve((other.address() as { port: number }).port)) })
+    t.after(() => { other.close() })
+    await assert.rejects(dev(openProject(folder), { port, print() {} }), new RegExp(`^Error: Port ${port} is in use already\\. Choose another, such as: npm run dev ${port + 1}$`))
+  }
   await write('scores.config.js', 'export default {}')
   await assert.rejects(dev(openProject(folder), { port: await freePort(), print() {} }), /^Error: scores\.config\.js: sites needs a list/)
 })

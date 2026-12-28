@@ -1,6 +1,6 @@
 // Cloudflare's own runtime on this computer, for the dev command and the tests.
 import { LIMITS } from '@scorecade/service'
-import type { MiniflareOptions } from 'miniflare'
+import { Miniflare, type MiniflareOptions } from 'miniflare'
 import { batchOn, type D1 } from './d1.ts'
 import type { Tables } from './tables.ts'
 import { LIMITERS } from './worker.ts'
@@ -29,6 +29,20 @@ export const workerOptions = ({ script, env, folder, port }: { script: string; e
     }
   }]
 }) as unknown as MiniflareOptions
+
+/** Starts a Worker for a moment, apart from the one that is running. Throws what Cloudflare's runtime has against it. */
+export async function tryWorker(script: string, env: Record<string, unknown>): Promise<void> {
+  let said = ''
+  const trial = new Miniflare({ ...workerOptions({ script, env }), handleStructuredLogs: ({ message }) => { said ||= message } })
+  try {
+    await trial.ready
+  } catch (error) {
+    const [, what] = /Uncaught (.*)/.exec(said || (error as Error).message) ?? []
+    throw new Error(`Cloudflare's runtime can't start this: ${what ?? (error as Error).message}`)
+  } finally {
+    await trial.dispose().catch(() => {}) // says the same again
+  }
+}
 
 /** The database on this computer. */
 export const localTables = (db: D1): Tables => {

@@ -21,21 +21,19 @@ npm install
 This makes a folder called `scores`, which is yours. It can sit inside your game's repository. Say which sites and games it is for in `scores.config.js`:
 
 ```js
-import { boards } from '../boards.js'
-
 /** @type {import('@scorecade/cloudflare').ServiceConfig} */
 export default {
   sites: ['https://ann.github.io'],
   games: {
     'ann-space-race': {
-      boards, // the same list as in the game
-      limits: { score: { max: 100000, minSeconds: 20 } }
+      boards: { score: { name: 'High score' } }, // the same list as in the game
+      limits: { score: { max: 100000 } } // refuses anything higher
     }
   }
 }
 ```
 
-The service's README explains [every setting](https://github.com/dills122/scorecade/tree/main/packages/service#settings). The file can import others, also in TypeScript or JSON.
+The service's README explains [every setting](https://github.com/dills122/scorecade/tree/main/packages/service#settings). To write your boards only once, keep them in a file that both the game and this one import. It can be TypeScript or JSON too.
 
 Now run it on your own computer:
 
@@ -80,7 +78,7 @@ Copy `.env.example` to `.env`. Git ignores it, because the token can change ever
 |---|---|
 | `CLOUDFLARE_API_TOKEN` | The token |
 | `CLOUDFLARE_ACCOUNT_ID` | In the address of your dashboard, after `dash.cloudflare.com/` |
-| `SCORES_NAME` | What the Worker and its database are called. `scorecade`, unless you have another by that name |
+| `SCORES_NAME` | What the Worker and its database are called. `scorecade`, unless you have another by that name. It can't change after the first deploy |
 | `SCORES_DOMAIN` | For an address of your own, such as `scores.example.com`. The domain has to be on Cloudflare, and the name can't have a DNS record yet |
 | `CLOUDFLARE_ZONE_ID` | That domain's zone ID, from its overview page |
 
@@ -92,7 +90,7 @@ Without a domain the address is `https://scorecade.<your-name>.workers.dev`. If 
 npm run deploy
 ```
 
-The first time, it asks three times: before it makes the database, the tables, and then everything else. Read each question before you say yes. If you say no, or something fails, run it again and it goes on from there.
+The first time, it asks three times: before it makes the database, the tables, and then everything else. Read each question before you say yes. If you say no, or something fails, run it again and it goes on from there. There is one exception. If the very first deploy loses its connection at a bad moment, Cloudflare may say next time that the database exists already. Then delete that empty database in the dashboard first.
 
 At the end it checks the live service and prints the `url` for your game. With a new domain, your network can go on saying for half an hour that there is no such address. Then wait, and run `npm run check`.
 
@@ -108,8 +106,8 @@ Do commit the rest, with `package-lock.json` and `infra/.terraform.lock.hcl`.
 
 | Command | |
 |---|---|
-| `npx @scorecade/cloudflare init [folder]` | Makes the project. It never replaces a file, so you can run it again to get back one you deleted |
-| `npm run dev` | Runs the service on this computer. For another port: `npm run dev -- --port 8788` |
+| `npx @scorecade/cloudflare init [folder]` | Makes the project. It never replaces a file, so running it again from the same place brings back one you deleted. To a `.gitignore` it adds the lines that keep secrets out |
+| `npm run dev` | Runs the service on this computer. For another port: `npm run dev 8788` |
 | `npm run plan` | Shows what a deploy would change on Cloudflare |
 | `npm run deploy` | Changes it, asks before each step, and checks the result |
 | `npm run check` | Checks the live service from the outside. It slows your own connection down for a minute |
@@ -122,16 +120,16 @@ npm run mod recent
 npm run mod hide 973ec46448d35a99499e0c505685d558
 ```
 
-These work on the live scores, from your own computer. There is no admin page to attack. Add `-- --local` to use the scores of `npm run dev` instead. The service's README [lists them all](https://github.com/dills122/scorecade/tree/main/packages/service#moderation).
+These work on the live scores, from your own computer. There is no admin page to attack. For the scores of `npm run dev`, put `local` first: `npm run mod local recent`. The service's README [lists them all](https://github.com/dills122/scorecade/tree/main/packages/service#moderation).
 
 ## Later
 
 - **A new game or board:** deploy the service first, and the game after it.
 - **A new version:** `npm install @scorecade/cloudflare@latest`, then `npm run deploy`. Changes to the tables come with it. The files in `infra/` are yours, so they stay as they are.
 - **Going back:** check out the last commit that worked, then `npm ci` and `npm run deploy`. Changes to the tables never remove anything, so an older version still works with them.
-- **Undoing damage to the scores:** D1's Time Travel, in the Cloudflare dashboard, puts the whole database back to an earlier moment.
+- **Undoing damage to the scores:** Cloudflare can put the whole database back to any minute of the last 7 days, or 30 on the paid plan. This replaces everything in it: `npx wrangler d1 time-travel restore scorecade --timestamp="2027-01-31T12:00:00+00:00"`. Their page about [Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/) says more.
 - **The secret leaked:** in `infra/main.tf`, take `prevent_destroy` out of `random_password.signing`, put in `keepers = { replaced = "2027-01-31" }` with today's date, and deploy. Then put `prevent_destroy` back. Runs being played at that moment don't count, and players who cleared their browser before then aren't recognized by their name.
-- **Leaving:** delete the Worker and the D1 database in the dashboard. That deletes every score.
+- **Leaving:** delete the Worker and the D1 database in the dashboard, which deletes every score. Then delete the token there, and `infra/terraform.tfstate` here. If you ever deploy again, it starts from nothing.
 
 ### The free plan
 
@@ -166,6 +164,8 @@ import config from './scores.config.js'
 // Has fetch and scheduled. It needs the bindings that are listed in infra/main.tf.
 export default createWorker(config)
 ```
+
+Its database needs the tables first. They are in `MIGRATIONS` from `@scorecade/service/sqlite`: a list of SQL scripts to run once each, in order.
 
 `d1Store(db)` is the store by itself, for `createService` from `@scorecade/service`.
 

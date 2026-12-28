@@ -1,6 +1,6 @@
 import { test, type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { run } from '../src/commands.ts'
 import { ACCOUNT, DATABASE, pretendApi, TOKEN } from './helpers/api.ts'
@@ -82,6 +82,35 @@ test('a no, or a step that fails, stops everything after it, and the next try go
   assert.equal(steps.filter((step) => step.includes('-target')).length, 0)
 })
 
+test('a Worker whose making was never noted down is taken up again, but not someone else’s', async (t) => {
+  const { go, tofu, api, text, steps, said } = await world(t)
+  tofu.stopsAt = 'apply'
+  assert.equal(await go('deploy'), 1)
+  // Cloudflare made it, and the connection was lost before OpenTofu heard of it.
+  Object.assign(api.state, { workers: ['scorecade'], database: DATABASE })
+  tofu.stopsAt = ''
+  assert.equal(await go('deploy'), 0, text())
+  assert.match(text(), /The Worker is there already, joined to this database, so an earlier deploy was cut off\. This one goes on with it\./)
+
+  tofu.state = ['cloudflare_d1_database.scores']
+  for (const database of [null, DATABASE.replace('1', '9')]) {
+    api.state.database = database
+    steps.length = said.length = 0
+    assert.equal(await go('deploy'), 1)
+    assert.match(text(), /already has a Worker called "scorecade".*If you don't need that one, delete it in the dashboard and run this again\.$/s)
+    assert.doesNotMatch(text(), /SCORES_NAME/)
+    assert.deepEqual(steps, ['tofu init'])
+  }
+})
+
+test('going back to an older version works with the tables of a newer one', async (t) => {
+  const { go, api, text } = await world(t)
+  await go('deploy')
+  api.db.exec("INSERT INTO d1_migrations (name) VALUES ('0009_later.sql')")
+  assert.equal(await go('deploy'), 0, text())
+  assert.match(text(), /The tables have a change from a later version, 0009_later\.sql\. This version works with it\./)
+})
+
 test('it stops before changing anything when it would go wrong', async (t) => {
   const none = CONFIG.replace("['https://me.github.io']", '[]')
   const cases: [string, object, (api: Awaited<ReturnType<typeof pretendApi>>) => void, RegExp][] = [
@@ -149,7 +178,7 @@ test('settings of other programs don’t get in OpenTofu’s way', async (t) => 
   assert.equal(env!.PATH, process.env.PATH)
 })
 
-test('mod works on the live scores, or with --local on those of dev', async (t) => {
+test('mod works on the live scores, or on those of dev, and says which', async (t) => {
   const { go, text, said, api, steps } = await world(t)
   assert.equal(await go('mod', 'recent'), 1)
   assert.match(text(), /There is no live database yet, or its state file isn't here/)
@@ -157,28 +186,48 @@ test('mod works on the live scores, or with --local on those of dev', async (t) 
   api.db.exec("INSERT INTO people (id, handle, fold, owner_key, created_at) VALUES ('00000000000000aa', 'Ann', 'ann', 'k', 0)")
   said.length = steps.length = 0
   assert.equal(await go('mod', 'find', 'an'), 0)
-  assert.match(text(), /"name":"Ann"/)
+  assert.match(text(), /^On the live scores:\n.*"name":"Ann"/)
   assert.equal(await go('mod', 'delete', '00000000000000aa'), 0)
   assert.equal(steps.length, 1)
   assert.equal(api.db.prepare('SELECT count(*) AS n FROM people').get()!.n, 0)
 
   said.length = 0
   const asked = api.asked.length
-  assert.equal(await go('mod', '--local', 'recent'), 0)
-  assert.match(text(), /Nothing to show\./)
+  assert.equal(await go('mod', 'local', 'recent'), 0)
+  assert.match(text(), /^On the scores of "npm run dev":\nNothing to show\./)
   assert.equal(api.asked.length, asked)
   said.length = 0
   assert.equal(await go('mod'), 1)
-  assert.match(text(), /Which command\?[^]*delete <player id>[^]*--local/)
+  assert.match(text(), /Which command\?[^]*delete <player id>[^]*npm run mod local recent/)
+  // npm keeps --local for itself without a word, so the live scores would be used. It must not look as if it works.
+  for (const words of [['recent', '--local'], ['--local', 'recent']]) {
+    said.length = 0
+    assert.equal(await go('mod', ...words), 1)
+    assert.match(text(), /^For the scores of "npm run dev", put "local" first, as in: npm run mod local recent\n/)
+  }
+  assert.equal(api.asked.length, asked)
 })
 
-test('init says what to do next', async (t) => {
+test('init says what to do next, and goes where it is told', async (t) => {
   const folder = await temporary(t)
+  const elsewhere = join(await temporary(t), 'scores')
   const said: string[] = []
   const go = (...words: string[]) => run(words, { folder, print: (what) => { said.push(String(what)) } })
   assert.equal(await go('init'), 0)
   assert.match(said.join('\n'), /scores\/scores\.config\.js[^]*cd scores\n[^]*npm install\n[^]*npm run dev/)
-  assert.equal(await go('init', 'elsewhere'), 0)
+  said.length = 0
+  assert.equal(await go('init', `${elsewhere}/`), 0)
+  assert.ok((await readFile(join(elsewhere, 'worker.js'), 'utf8')).length > 0)
+  assert.match(said.join('\n'), new RegExp(`^Made in ${elsewhere}/:\n  ${elsewhere}/\\.env\\.example\n[^]*  cd ${elsewhere}\n`))
+  await mkdir(join(folder, 'game'))
+  await writeFile(join(folder, 'game/.gitignore'), 'node_modules/\n')
+  said.length = 0
+  assert.equal(await go('init', 'game'), 0)
+  assert.match(said.join('\n'), /Your game\/\.gitignore stays, with the lines added that keep the token and the state file out of git\./)
+  assert.doesNotMatch(said.join('\n'), /Left as they were/)
+  said.length = 0
+  assert.equal(await go('init', '.'), 0)
+  assert.match(said.join('\n'), /Then:\n\n  npm install\n  npm run dev$/)
   said.length = 0
   assert.equal(await go('init'), 0)
   assert.match(said.join('\n'), /Everything was there already/)
@@ -193,10 +242,10 @@ test('wrong use is explained, and ends with 1', async (t) => {
     [['deploy', 'now'], /^"now" means nothing to deploy\.\n\nUsage/],
     [['init', 'a', 'b'], /^"b" means nothing to init/],
     [['init', '--force'], /^"--force" means nothing to init/],
-    [['dev', '--port'], /^--port needs a number from 1 to 65535, as in: --port 8788/],
-    [['dev', '--port', 'x'], /^--port needs a number/],
-    [['dev', '--port', '70000'], /^--port needs a number/],
-    [['dev', 'x'], /^"x" means nothing to dev/]
+    [['dev', 'x'], /^"x" isn't a port\. It is a number from 1 to 65535, as in: npm run dev 8788\n/],
+    [['dev', '70000'], /^"70000" isn't a port/],
+    [['dev', '--port', '8788'], /^"--port" isn't a port/],
+    [['dev', '8788', 'x'], /^"x" means nothing to dev/]
   ]
   for (const [words, says] of wrong) {
     const said: string[] = []

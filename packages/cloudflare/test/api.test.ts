@@ -4,7 +4,7 @@ import { sqlStore } from '@scorecade/service/sql'
 import { SQLITE } from '@scorecade/service/sqlite'
 import { storeTests } from '@scorecade/service/testing'
 import { cloudflare } from '../src/api.ts'
-import { makeTables, missingTables } from '../src/tables.ts'
+import { makeTables, readTables } from '../src/tables.ts'
 import { ACCOUNT, DATABASE, pretendApi, TOKEN } from './helpers/api.ts'
 import { freePort } from './helpers/port.ts'
 
@@ -40,13 +40,13 @@ test('values travel apart from the SQL, also nothing and awkward text', async (t
 
 test('the tables are made through it, and a failed change is undone', async (t) => {
   const { db, tables } = await world(t)
-  assert.equal((await missingTables(tables)).length, 2)
+  assert.equal((await readTables(tables)).missing.length, 2)
   db.exec('CREATE TABLE runs (id TEXT)')
   await assert.rejects(makeTables(tables), /Cloudflare: table runs already exists: SQLITE_ERROR/)
-  assert.equal((await missingTables(tables)).length, 2)
+  assert.equal((await readTables(tables)).missing.length, 2)
   db.exec('DROP TABLE runs')
   assert.deepEqual(await makeTables(tables), ['0001_start.sql', '0002_earlier_bests.sql'])
-  assert.deepEqual(await missingTables(tables), [])
+  assert.deepEqual(await readTables(tables), { missing: [], later: [] })
 })
 
 test('it knows the account’s Workers and its workers.dev name', async (t) => {
@@ -55,6 +55,17 @@ test('it knows the account’s Workers and its workers.dev name', async (t) => {
   state.workers = ['blog', 'scorecade']
   state.subdomain = null
   assert.deepEqual([await api.workers(), await api.subdomain()], [['blog', 'scorecade'], null])
+})
+
+test('it knows which database a Worker has, and doesn’t guess when nobody answers', async (t) => {
+  const { api, state } = await world(t)
+  assert.equal(await api.databaseOf('scorecade'), null, 'no such Worker')
+  state.workers = ['scorecade']
+  assert.equal(await api.databaseOf('scorecade'), null, 'no database')
+  state.database = DATABASE
+  assert.equal(await api.databaseOf('scorecade'), DATABASE)
+  state.instead = { status: 502, text: '<html>Bad gateway</html>' }
+  await assert.rejects(api.databaseOf('scorecade'), /status 502/)
 })
 
 test('what goes wrong is said in one sentence, without the token', async (t) => {

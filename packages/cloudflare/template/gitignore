@@ -1,12 +1,12 @@
-# Secrets. The state file holds the one that signs runs.
+# Secrets and scores. The state file holds the secret that signs runs.
 .env
 .env.*
 !.env.example
 *.tfstate*
 *.tfvars*
 *.tfplan*
-
 .terraform/
 .local/
+
 dist/
 node_modules/

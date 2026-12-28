@@ -6,6 +6,8 @@ export interface Api {
   tables(database: string): Tables
   /** The names of all Workers in the account. */
   workers(): Promise<string[]>
+  /** The id of the database that a Worker has as DB, or null if it has none or Cloudflare won't say. */
+  databaseOf(worker: string): Promise<string | null>
   /** The account's name on workers.dev, or null if it never chose one. */
   subdomain(): Promise<string | null>
 }
@@ -77,6 +79,16 @@ export function cloudflare({ token, accountId, address = 'https://api.cloudflare
       }
     },
     workers: async () => (await ask('/workers/scripts') as { id: string }[]).map(({ id }) => id),
+    async databaseOf(worker) {
+      try {
+        const { bindings = [] } = await ask(`/workers/scripts/${worker}/settings`) as { bindings?: { name: string; type: string; database_id?: string; id?: string }[] }
+        const db = bindings.find(({ name, type }) => name === 'DB' && type === 'd1')
+        return db?.database_id ?? db?.id ?? null
+      } catch (error) {
+        if ((error as Refused).code !== undefined) return null
+        throw error
+      }
+    },
     async subdomain() {
       try {
         return (await ask('/workers/subdomain') as { subdomain?: string } | null)?.subdomain || null

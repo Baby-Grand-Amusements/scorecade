@@ -15,7 +15,7 @@ const isText = (value: unknown): value is string => typeof value === 'string'
  */
 export async function pretendApi(t: TestContext) {
   const db = new DatabaseSync(':memory:')
-  const state = { workers: [] as string[], subdomain: 'me' as string | null, instead: null as null | { status: number; text: string } }
+  const state = { workers: [] as string[], subdomain: 'me' as string | null, /** The database that a Worker is joined to. */ database: null as string | null, instead: null as null | { status: number; text: string } }
   const asked: { method: string; path: string; body: any }[] = []
 
   function together(work: () => Rows[]) {
@@ -55,6 +55,11 @@ export async function pretendApi(t: TestContext) {
     asked.push({ method: request.method!, path, body })
     if (request.headers.authorization !== `Bearer ${TOKEN}`) return answer(403, null, [{ code: 10000, message: 'Authentication error' }])
     if (path === `/accounts/${ACCOUNT}/workers/scripts`) return answer(200, state.workers.map((id) => ({ id })))
+    const [, worker] = /\/workers\/scripts\/([\w-]+)\/settings$/.exec(path) ?? []
+    if (worker)
+      return state.workers.includes(worker)
+        ? answer(200, { bindings: [{ name: 'SIGNING_SECRET', type: 'secret_text' }, ...(state.database ? [{ name: 'DB', type: 'd1', database_id: state.database, id: state.database }] : [])] })
+        : answer(404, null, [{ code: 10007, message: 'This Worker does not exist on your account.' }])
     if (path === `/accounts/${ACCOUNT}/workers/subdomain`)
       return state.subdomain ? answer(200, { subdomain: state.subdomain }) : answer(404, null, [{ code: 10007, message: 'You do not have a workers.dev subdomain.' }])
     if (path !== `/accounts/${ACCOUNT}/d1/database/${DATABASE}/query` || request.method !== 'POST') return answer(404, null, [{ code: 7003, message: `Could not route to ${path}` }])
