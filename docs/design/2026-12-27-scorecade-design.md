@@ -75,7 +75,7 @@ docs/
                                  │
                         @scorecade/service
                                  │
-                       a store: @scorecade/cloudflare (D1), in memory, or your own
+                       a store: SQLite, @scorecade/cloudflare (D1), or your own
 ```
 
 There are two places to plug something in, and the words are kept apart everywhere:
@@ -273,18 +273,20 @@ service.cleanup()   // once a day
 
 | Needed from the platform | |
 |---|---|
-| `secret` | Signs runs |
+| `secret` | Signs runs. At least 32 characters, or it won't start |
 | `store` | The database |
 | `address` | The visitor's network address, with every request. There is no safe way to guess it, so without one the service refuses writes and says why in its log |
 | `limiter`, `cache`, `waitUntil` | Optional. Without them it counts and caches inside its own process |
 
 - **It keeps today's behavior:** signed one-use tickets, time checks, rate limits, one row per player, the word filter, reconnecting a returning player, and the data it stores and for how long. All of that is described in the [`shwimp-scores` design](https://github.com/dills122/shwimp-scores/blob/main/docs/superpowers/specs/2026-12-27-scoreboards-design.md) and is already tested.
+- **It answers at any path,** such as `https://my-site.com/api/scores`, so it can live inside an existing site.
+- **`dev: true`** also lets pages on `localhost` use it. Off unless asked for.
 - **It keeps today's requests exactly,** including the ticket format, so the five live games work with it before they are updated.
-- **The service makes the rules and the store carries them out.** Today the database code also decides when a returning player is recognized, when to flag new players, and how long to keep things. Those numbers move into the service, which passes them along. Each store function is one all-or-nothing step: find a player, set a name, save a run, top rows, one player's standing, forget, and clean up.
+- **The service makes the rules and the store carries them out.** Today the database code also decides when a returning player is recognized, when to flag new players, and how long to keep things. Those numbers move into the service, which passes them along. Each store function is one all-or-nothing step: set a name, save a run, top rows, one player's standing, forget, and clean up.
 - **Moderation is part of every store:** finding players and runs, hiding a run, renaming, and blocking. Without it, someone with their own database couldn't take down a rude name. The `mod` commands move into this package, and an adapter only supplies the connection. **(my call)**
-- **Writing a store is a real job,** unlike writing a storage. Today's is about 220 lines plus moderation. The docs say so, and point most people to a storage or the Cloudflare adapter.
-- **An in-memory store is included,** for local development and tests. It is also the proof that the service doesn't need Cloudflare.
-- **One set of store tests** is exported from `@scorecade/service/testing`. Our two stores must pass it, and so can anyone's.
+- **Stores are built in layers.** `Store` is the one API the service knows. A base, `sqlStore`, does all of it in SQL, written once. An adapter for a database only connects it: "run these statements, all of them or none", and the few things its engine spells differently. A database without SQL implements `Store` itself, which is a real job, and the docs say so.
+- **A SQLite adapter is included,** for the SQLite inside Node.js and Bun. It is enough for a server with its own disk, and `:memory:` is enough for tests. It is also the proof that the service doesn't need Cloudflare.
+- **One set of store tests** is exported from `@scorecade/service/testing`. Every adapter of ours must pass it, and anyone's can.
 
 **Settings** live in one file:
 
@@ -345,7 +347,7 @@ These rules carry over and apply to every package:
 ## How it is built
 
 - **TypeScript,** so the types developers see come from the real code. **(my call)**
-- **No runtime dependencies in the base package,** and at most 15 KB gzipped with everything in it. Today's library is about 11 KB, so that is tight. The build fails above the limit from the first commit.
+- **No runtime dependencies in the base package,** and at most 16 KB gzipped with everything in it. It was 15 until `url` arrived, which adds 0.8. The build fails above the limit.
 - Node.js 22.19 or newer for the tools, which Wrangler needs. For players, browsers from 2023 on. **(my call)**
 - **GitHub runs** the unit tests, store tests and browser tests in Chromium and WebKit on every push. It holds no credentials.
 - **MIT license,** as today.
@@ -363,10 +365,10 @@ These rules carry over and apply to every package:
 Each step is planned and finished before the next one starts.
 
 1. **The base package,** with browser storage, the panel, types, the plain example and the quick start. Useful to people on its own.
-2. **The service,** with the in-memory store, the store tests, and `url` in the library.
+2. **The service,** with the base store, SQLite, the store tests, and `url` in the library.
 3. **The Cloudflare adapter.** It is tried for real on a separate, temporary deploy, which needs the owner's go-ahead.
 4. **Proof.** A test release, `0.1.0-beta.1`, goes to npm, so the README's own commands work. Pulse Drive moves over on a branch. Then someone who has only the README adds scores to The Ninth Life, first in the browser and then with a service running locally through `dev`. Whatever they get stuck on is fixed.
-5. **Release** `0.1.0`.
+5. **Release** `0.1.0`. PostgreSQL is the first adapter to add after it, for Supabase, Neon and most hosts.
 6. **`shwimp-scores` moves over:** the service first, then its games one at a time.
 
 The owner creates the `scorecade` organization on npm early, so the name can't be lost, and approves both releases.
@@ -376,7 +378,7 @@ The owner creates the `scorecade` organization on npm early, so the name can't b
 - The Ninth Life test in step 4 needs no answers beyond the README. The Cloudflare instructions get the same test up to `plan`, and the real deploy is done with the owner.
 - Pulse Drive needs 40 lines or fewer, where it needs 119 today.
 - Switching an example from browser storage to a service changes one option.
-- Both stores pass the same tests, and the five live games' current library passes its tests against the new service.
+- SQLite and D1 pass the same store tests, and the five live games' current library passes its tests against the new service.
 - With the service blocked, every example plays as before, and its results open at most 0.8 seconds later.
 
 ## Known limits

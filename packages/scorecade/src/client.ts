@@ -7,6 +7,7 @@ import { createPlayers, isNamed, type NamedPlayer, newId, validKey } from './pla
 import { createPoller, type Kept, type Poller } from './poller.ts'
 import { sortValue } from './rules.ts'
 import { browserStorage } from './storages/browser.ts'
+import { readUrl, serviceStorage } from './storages/service.ts'
 import { readText, type Text } from './text.ts'
 import type {
   Board, BoardOptions, BoardRow, BoardView, NameResult, Ranks, Run, RunResult, SaveRequest, ScoreStorage, StoragePlayer, TopOptions
@@ -17,7 +18,9 @@ export interface ScoresOptions {
   game: string
   /** The boards by id, such as `{ score: { name: 'High score' } }`. */
   boards: Record<string, BoardOptions>
-  /** Where scores go. Left out, they stay in this browser. */
+  /** The address of your scoring service, such as `https://scores.example.com`. Then everyone shares the boards. */
+  url?: string
+  /** Your own way to keep scores, instead of `url`. Without either, they stay in this browser. */
   storage?: ScoreStorage
   /** What everything is saved under in the browser. Games that use the same name share their players. */
   savedAs?: string
@@ -81,7 +84,7 @@ const insides = new WeakMap<Scores, Inside>()
 export const inside = (scores: Scores) => insides.get(scores)!
 
 const FUNCTIONS = ['save', 'top', 'start', 'rank', 'rename', 'forget'] as const
-const OPTIONS = ['game', 'boards', 'storage', 'savedAs', 'text']
+const OPTIONS = ['game', 'boards', 'url', 'storage', 'savedAs', 'text']
 
 const READY_MS = 800
 const START_MS = 5_000
@@ -117,7 +120,7 @@ export const limitOf = (limit: unknown) => Math.min(50, Math.max(1, Math.floor(N
 export function readOptions(options: unknown) {
   if (!isObject(options) || typeof options.game !== 'string')
     throw mistake(`createScores needs your game's id, such as { game: 'my-game', boards: { score: { name: 'High score' } } }.`)
-  const { game, storage, savedAs } = options
+  const { game, url, storage, savedAs } = options
   if (!ID.test(game)) throw mistake(`the game "${game}" needs a simpler id: lowercase letters, numbers and dashes.`)
   for (const option of Object.keys(options))
     if (!OPTIONS.includes(option)) throw mistake(`createScores ${hasNo('option', option, OPTIONS)}`)
@@ -128,12 +131,14 @@ export function readOptions(options: unknown) {
       if (typeof given !== 'function' && (index < 2 || given !== undefined)) throw mistake(`storage.${name} needs to be a function.`)
     })
   }
+  const address = url === undefined ? null : readUrl(url)
+  if (address && storage) throw mistake('url and storage both say where scores go. Use one of them.')
   if (savedAs !== undefined && (typeof savedAs !== 'string' || !savedAs)) throw mistake('savedAs needs to be a name.')
   return {
     game,
     boards: readBoards(options.boards),
-    storage: storage as ScoreStorage | undefined,
-    savedAs: (savedAs as string | undefined) ?? `scorecade:v1:${game}`,
+    storage: address ? serviceStorage(address) : (storage as ScoreStorage | undefined),
+    savedAs: (savedAs as string | undefined) ?? `scorecade:v1:${address ?? game}`,
     text: readText(options.text)
   }
 }
@@ -158,6 +163,7 @@ export function createClient({ game, boards, storage: given, savedAs, text }: Re
   let newest: Run | null = null // the run most recently finished
   let finishing: Run | null = null // the same run, until its results are ready to show
   let current: string | null = null // its id, once it is saved on the device
+  let copy: WaitingRun // and what was saved
   let shown: Run | null = null // the run that "latest" is about
   let naming: { name: string; answer: Promise<NameResult> } | null = null
 
@@ -284,12 +290,20 @@ export function createClient({ game, boards, storage: given, savedAs, text }: Re
     return { status: 'waiting', reason: error === 'slow-down' ? 'slow-down' : 'offline' }
   }
 
-  // One at a time, the run on screen first. If the storage is out of reach the rest can wait.
-  // Those of a player without a name go on waiting.
+  // One at a time, the run on screen first. After one that has to wait, only those without one of its boards
+  // are tried: it may be the board that the storage doesn't know. Those of a player without a name go on waiting.
   async function sendWaiting(key?: string) {
     const ids = waiting().filter(({ run }) => run.game === game && (!key || run.key === key)).map(({ id }) => id)
     if (current && ids.includes(current)) ids.unshift(...ids.splice(ids.indexOf(current), 1))
-    for (const id of ids) if ((await send(id)).status === 'waiting' && readRun(id)) return
+    const stuck: string[][] = []
+    for (const id of ids) {
+      const played = Object.keys(readRun(id)?.scores ?? {})
+      if (stuck.some((boards) => boards.every((board) => played.includes(board)))) continue
+      const result = await send(id)
+      if (result.status !== 'waiting' || !readRun(id)) continue
+      if (result.reason === 'slow-down') return
+      stuck.push(played)
+    }
   }
 
   // Starting and finishing
@@ -357,7 +371,7 @@ export function createClient({ game, boards, storage: given, savedAs, text }: Re
     device.set(PENDING + id, saved)
     newBests.set(id, bests)
     waiting().slice(0, -MOST_WAITING).forEach((old) => dropRun(old.id))
-    if (newest === run) current = id
+    if (newest === run) [current, copy] = [id, saved]
     return isNamed(player) ? send(id) : answer({ status: 'needs-name' })
   }
 
@@ -411,6 +425,8 @@ export function createClient({ game, boards, storage: given, savedAs, text }: Re
     }
     const { id, name: handle, joined = false } = answer.value ?? {}
     players.describe(player.key, { id: String(id ?? about.id), handle: String(handle ?? name), joined })
+    // The run on screen is theirs, also if another tab has just removed it along with the player.
+    if (latest?.status === 'needs-name' && current && !sending.has(current)) device.set(PENDING + current, { ...copy, key: player.key })
     playersChanged()
     sendWaiting(player.key)
     return { ok: true }

@@ -1,9 +1,9 @@
 # Scorecade
 
-Scoreboards for browser games. One tag gives you the whole results screen: your own "Game over", a form for the player's name, and the board. Scores stay in the browser until you decide to keep them somewhere else, so there is no server to set up.
+Scoreboards for browser games. One tag gives you the whole results screen: your own "Game over", a form for the player's name, and the board. Scores stay in the browser until you give it the address of a service, so there is no server to set up first.
 
 - Works with any framework, or none. The parts are web components.
-- No dependencies, and about 15 KB.
+- No dependencies, and about 16 KB.
 - Your game never waits more than 0.8 seconds for it, and never breaks because of it.
 
 > **Not on npm yet.** `npm install scorecade` will work once the first version is released.
@@ -96,7 +96,7 @@ scores.start().finish({ score: 18450, lap: 93400 })
 | `labels` | | For `stage`: the name of each stage, starting with 0 |
 | `season` | 1 | Raise it to start the board afresh |
 
-Each player has one row on a board: their best. Boards show today, this week and all time. Days follow the player's own clock.
+Each player has one row on a board: their best. Boards show today, this week and all time. Days follow the player's own clock, or UTC with a [service](#share-scores-between-players).
 
 ## The results screen
 
@@ -209,9 +209,30 @@ What `finish` gives you:
 
 Mistakes in `createScores` throw an error that says what to change. After that nothing throws. Mistakes in a score are pointed out in the console.
 
-## Keep scores somewhere else
+## Share scores between players
 
-By default everyone who plays on one browser shares its boards, like an arcade cabinet. To share them between players, give `createScores` a `storage`: two functions that talk to your own server.
+By default everyone who plays on one browser shares its boards, like an arcade cabinet. To share them between all your players, run [`@scorecade/service`](https://github.com/dills122/scorecade/tree/main/packages/service) and add its address:
+
+```js
+import { createScores } from 'scorecade'
+
+const scores = createScores({
+  game: 'ann-space-race',
+  boards: { score: { name: 'High score' } },
+  url: 'https://scores.example.com'
+})
+```
+
+- **Give the service the same boards,** and the address your game is on. If something doesn't match, the console says what to add. A new board goes into the service first and the game second.
+- **It's the whole address,** also if the service is on the same site as your game: `https://example.com/scores`. A game on an `https` page needs a service with `https`.
+- **If the service can't be reached,** the game plays as always. Runs that began while it was there are kept on the device and sent on a later visit, for up to a day.
+- **All games with the same `url` share their players,** so nobody has to choose a name twice on one site. If the service moves, add `savedAs: 'scorecade:v1:https://scores.example.com'` with its old address, and players stay who they are.
+
+Moving from browser scores to a service changes nothing else in your game. Scores that are already on a device stay there and stop showing.
+
+### With a server of your own
+
+Instead of `url`, give it a `storage`: two functions that talk to your own server.
 
 ```js
 import { createScores, ScoreError } from 'scorecade'
@@ -257,12 +278,12 @@ You can add more, one at a time:
 | `forget({ game, player })` | "Remove my scores" |
 | `onDevice: true` | The form says that names stay on this device |
 
-Moving from browser scores to a server changes nothing else in your game. Scores that are already on a device stay there and stop showing.
+If your server can answer the same requests as `@scorecade/service`, described in its [API](https://github.com/dills122/scorecade/blob/main/docs/api.md), `url` is all you need.
 
 ## Good to know
 
 - **Names** are 2 to 16 letters from A to Z, with spaces, `-`, `_` and up to 6 numbers. The browser's own scores have no filter for rude ones, so `rename` is the place to refuse them.
-- **Several of your games can share their players:** give each the same `savedAs`, such as `savedAs: 'my-studio'`. Games with different ids otherwise keep to themselves.
+- **Several of your games can share their players:** give each the same `savedAs`, such as `savedAs: 'my-studio'`. Without that or a `url`, games with different ids keep to themselves.
 - **On hosts where many people's games share one address,** such as itch.io, those games can read each other's saved data, including `player.key`.
 - **If the browser blocks saving,** scores last until the page closes.
 - **Browsers** from 2023 on.

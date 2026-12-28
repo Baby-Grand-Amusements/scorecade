@@ -2,7 +2,7 @@
 
 Scoreboards for browser games: one tag for the whole results screen, and scores kept wherever you like.
 
-> **Not released yet.** The first package is built and tested, but isn't on npm. The others are still to come.
+> **Not released yet.** The first two packages are built and tested, but aren't on npm. The third is still to come.
 
 ```html
 <score-panel>
@@ -13,11 +13,11 @@ Scoreboards for browser games: one tag for the whole results screen, and scores 
 
 | Package | | |
 |---|---|---|
-| [`scorecade`](packages/scorecade) | The components, with scores kept in the browser or in your own storage | Built |
-| `@scorecade/service` | A scoring service that runs on any platform | Next |
-| `@scorecade/cloudflare` | That service on your own Cloudflare account | After that |
+| [`scorecade`](packages/scorecade) | The components, with scores kept in the browser, in the service below, or in your own storage | Built |
+| [`@scorecade/service`](packages/service) | A scoring service to share scores between players. Runs on Node.js, Bun, Deno and Cloudflare, with SQLite or a database you connect | Built |
+| `@scorecade/cloudflare` | That service on your own Cloudflare account, ready to deploy | Next |
 
-Start with the [quick start](packages/scorecade#quick-start), or open [`examples/plain/index.html`](examples/plain/index.html) after building. How it all fits together is in the [design](docs/design/2026-12-27-scorecade-design.md).
+Start with the [quick start](packages/scorecade#quick-start), or open [`examples/plain/index.html`](examples/plain/index.html) after building. [`examples/node`](examples/node) is a server for it. What the service answers is in the [API](docs/api.md), and what it stores is in [What is stored](docs/privacy.md). How it all fits together is in the [design](docs/design/2026-12-27-scorecade-design.md).
 
 ## Working on it
 
@@ -28,7 +28,7 @@ pnpm install
 pnpm check
 ```
 
-`pnpm check` checks the types, builds, and runs every test, including those in a real browser. To run the browser tests in Safari's engine, use `BROWSER=webkit pnpm test:browser` after `pnpm --filter scorecade exec playwright install webkit`.
+`pnpm check` checks the types, builds, and runs every test, including those in a real browser. The ones for Bun and Deno are skipped if you don't have them. To run the browser tests in Safari's engine, use `BROWSER=webkit pnpm test:browser` after `pnpm --filter scorecade exec playwright install webkit`.
 
 ## License
 

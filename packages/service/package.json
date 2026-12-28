@@ -1,0 +1,72 @@
+{
+  "name": "@scorecade/service",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Shared scoreboards for browser games: a scoring service that runs anywhere, on your own database.",
+  "type": "module",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dills122/scorecade.git",
+    "directory": "packages/service"
+  },
+  "homepage": "https://github.com/dills122/scorecade/tree/main/packages/service#readme",
+  "bugs": "https://github.com/dills122/scorecade/issues",
+  "keywords": [
+    "leaderboard",
+    "highscore",
+    "scoreboard",
+    "browser-game",
+    "sqlite",
+    "self-hosted"
+  ],
+  "engines": {
+    "node": ">=22.19"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/types/service/src/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./node": {
+      "types": "./dist/types/service/src/node.d.ts",
+      "default": "./dist/node.js"
+    },
+    "./sqlite": {
+      "types": "./dist/types/service/src/sqlite.d.ts",
+      "default": "./dist/sqlite.js"
+    },
+    "./sql": {
+      "types": "./dist/types/service/src/sql.d.ts",
+      "default": "./dist/sql.js"
+    },
+    "./mod": {
+      "types": "./dist/types/service/src/mod.d.ts",
+      "default": "./dist/mod.js"
+    },
+    "./testing": {
+      "types": "./dist/types/service/src/testing.d.ts",
+      "default": "./dist/testing.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc -p .",
+    "test": "node --test 'test/*.test.ts'",
+    "test:browser": "node scripts/build.mjs && node --test 'test/browser/*.test.ts'"
+  },
+  "dependencies": {
+    "obscenity": "0.4.6"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "esbuild": "0.28.2",
+    "miniflare": "5.20261217.1",
+    "playwright": "1.66.1",
+    "typescript": "7.1.2"
+  }
+}

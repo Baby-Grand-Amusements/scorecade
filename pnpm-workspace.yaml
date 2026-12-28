@@ -1,6 +1,9 @@
 packages:
   - packages/*
+  - examples/*
 
-# esbuild works without its install script, so nothing downloaded runs on install.
+# These work without their install scripts, so nothing downloaded runs on install.
 allowBuilds:
   esbuild: false
+  sharp: false
+  workerd: false
