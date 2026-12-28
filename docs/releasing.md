@@ -1,6 +1,6 @@
 # Releasing
 
-All three packages always carry the same version and are released together. A version that is on npm can never be replaced, only followed by a newer one. So the scripts check everything they can before that point, and a person has the last word.
+All three packages always carry the same version and are released together. A version that is on npm can never be replaced, only followed by a newer one. So everything that can be checked is checked before that point. Once GitHub is connected, pushing a version tag is all it takes.
 
 ## Get a version ready
 
@@ -31,17 +31,26 @@ The last command stops if anything isn't committed or isn't the newest `main`. I
 
 ## Connect GitHub
 
-Do this right before the second release, because npm forgets a new connection that isn't used within two days. It needs npm 11.15 or newer.
+Do this right before the second release, because a new connection expires if nothing is published with it within two days. It needs npm 11.15 or newer.
 
 ```bash
-npm trust github @scorecade/service --file release.yml --repository dills122/scorecade --allow-stage-publish
-npm trust github @scorecade/cloudflare --file release.yml --repository dills122/scorecade --allow-stage-publish
-npm trust github scorecade --file release.yml --repository dills122/scorecade --allow-stage-publish
+npm trust github @scorecade/service --file release.yml --repository dills122/scorecade --allow-publish
+npm trust github @scorecade/cloudflare --file release.yml --repository dills122/scorecade --allow-publish
+npm trust github scorecade --file release.yml --repository dills122/scorecade --allow-publish
 ```
 
-This lets `.github/workflows/release.yml` in this repository hand versions to npm, and nothing else. It can't publish one: only a maintainer can, with their second factor. No password or token of npm's is stored on GitHub.
+This lets `.github/workflows/release.yml` in this repository publish new versions, and nothing else. No password or token of npm's is stored on GitHub.
 
-Then, in the settings of each package on npmjs.com, choose to require two-factor sign-in and to refuse tokens.
+If a package is connected already, npm may refuse a second connection, and one can't be changed. Look up its id, remove it, and then add the new one:
+
+```bash
+npm trust list scorecade
+npm trust revoke scorecade --id <trust-id>
+```
+
+Then, in the settings of each package on npmjs.com, choose to require two-factor sign-in and to refuse tokens. This doesn't affect the connection.
+
+**Who can publish:** everyone who can write to this repository, because they could change that workflow. So give write access only to those who may publish. A rule on GitHub also lets only admins create or move a tag that starts with `v`, so that nobody else releases something by accident.
 
 ## Every later release
 
@@ -53,14 +62,9 @@ git tag v0.1.0-beta.2
 git push origin v0.1.0-beta.2
 ```
 
-GitHub runs every check again, builds the packages, and hands them to npm. They wait there until you approve them, under **Staged Packages** in your npm account, or here:
+**This publishes it, and can't be taken back.** GitHub runs every check again, builds the packages, and publishes them on npm. If a check fails, or the tag isn't on `main`, nothing is published. Afterwards, `npm view scorecade dist-tags` shows what people get.
 
-```bash
-npm stage list
-npm stage approve <stage-id>
-```
-
-**Approve `@scorecade/service` first, then `@scorecade/cloudflare`,** which needs it, then `scorecade`. Afterwards, `npm view scorecade dist-tags` shows what people get.
+If it stops halfway, for example because npm was down, run the failed job again. It skips what is already there.
 
 ## If a version is bad
 
@@ -69,5 +73,3 @@ Warn those who install it, and release a newer one:
 ```bash
 npm deprecate scorecade@0.1.0-beta.2 "Loses scores in Safari. Use 0.1.0-beta.3."
 ```
-
-If something waiting for approval is wrong, turn it down with `npm stage reject <stage-id>`.
