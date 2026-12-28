@@ -91,14 +91,19 @@ export class ScoreEntry extends ScoresElement {
     scores.removeEventListener('change', this.#onChange)
   }
 
-  /** How tall it is with the name form open, whether or not it is open now. */
+  /**
+   * How tall it is with the name form open, whether or not it is open now. Without the names of other players,
+   * or a panel that fits its place perfectly wouldn't any more once a family has played.
+   */
   fullHeight(): number {
     return heightOf(this.#box, (copy) => {
       const [result, form, sure, known] = copy.children as unknown as HTMLElement[]
       copy.className = 'box'
       result!.textContent ||= this.#text.askName
       form!.hidden = false
-      for (const link of form!.lastElementChild!.children) (link as HTMLElement).hidden = false
+      const links = form!.lastElementChild!
+      for (const link of links.children) (link as HTMLElement).hidden = false
+      ;(links.previousElementSibling as HTMLElement).hidden = true
       sure!.hidden = known!.hidden = true
     })
   }

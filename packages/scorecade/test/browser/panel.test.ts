@@ -248,7 +248,10 @@ const place = (page: Page) => page.evaluate(() => {
 test('side by side when the panel is wide enough, stacked when it isn’t, whatever the screen', async (t) => {
   const { page, play, panel } = await setup(t, { body: `<div id="room"><score-panel>${OWN}</score-panel></div>`, viewport: { width: 1000, height: 900 } })
   await play({ points: 500 })
-  const width = (px: number) => page.evaluate((px) => { document.getElementById('room')!.style.width = `${px}px` }, px)
+  const width = (px: number) => page.evaluate((px) => { // and what is painted then
+    document.getElementById('room')!.style.width = `${px}px`
+    return new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+  }, px)
   for (const [px, side] of [[900, true], [560, true], [559, false], [300, false]] as const) {
     await width(px)
     const { panel: whole, own, scores, overflows } = await place(page)
@@ -262,6 +265,42 @@ test('side by side when the panel is wide enough, stacked when it isn’t, whate
   await width(900)
   await panel.evaluate((element) => element.setAttribute('layout', 'stack'))
   assert.equal((await place(page)).scores.left, 0)
+})
+
+test('a game that is sized by its own stage stays that size in the panel, and so do scores in the same unit', async (t) => {
+  const { page, play, panel, board } = await setup(t, {
+    body: '<div id="stage"><score-panel><h1>Game over</h1></score-panel></div>',
+    css: '#stage { container-type: inline-size; width: 1000px } h1 { font-size: 5cqw } score-panel { width: 600px; --score-size: 2cqw }'
+  })
+  await play({ points: 500 })
+  const size = (element: Element) => getComputedStyle(element).fontSize
+  for (const layout of ['auto', 'side', 'stack']) {
+    await panel.evaluate((element, layout) => element.setAttribute('layout', layout), layout)
+    assert.deepEqual([await page.locator('h1').evaluate(size), await board.locator('.box').evaluate(size)], ['50px', '20px'], layout)
+  }
+})
+
+test('it is no taller for a whole family than for one player', async (t) => {
+  const { page, play, open, close, known, button, entry } = await setup(t, { viewport: { width: 600, height: 900 } })
+  await known()
+  const height = async () => {
+    await play({ points: 400 })
+    await open()
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+    return (await place(page)).panel.height
+  }
+  const alone = await height()
+  await close()
+  await page.evaluate(async () => {
+    for (const name of ['Bart the Second', 'Cass of the Sea', 'Doctor Dreadful', 'Evangeline']) {
+      ;(window as any).scores.newPlayer()
+      if (!(await (window as any).scores.setName(name)).ok) throw new Error(name)
+    }
+  })
+  assert.equal(await height(), alone)
+  await button('Change name').click() // they can still all be reached
+  await entry.getByRole('button', { name: 'Doctor Dreadful' }).click()
+  await has(entry, 'Playing as Doctor Dreadful')
 })
 
 test('a dialog that is as big as its content has a sensible width on every screen', async (t) => {
@@ -507,6 +546,23 @@ test('Enter still means “Play again”: once, and only after the name is saved
   await page.keyboard.press('Enter')
   assert.equal(await rounds(), 1)
   assert.equal(await page.evaluate(() => document.querySelector('dialog')!.open), false)
+})
+
+test('without anything of the game’s in it, the scores have the panel to themselves', async (t) => {
+  const { page, play, panel, board } = await setup(t, { body: '<score-panel>\n  <!-- drawn on a canvas -->\n</score-panel>', css: 'body { margin: 0 }' })
+  await play({ points: 500 })
+  const lefts = () => page.evaluate(() => {
+    const panel = document.querySelector('score-panel')!
+    return [panel, ...panel.shadowRoot!.querySelectorAll('score-entry, score-board')].map((element) => Math.round(element.getBoundingClientRect().left))
+  })
+  const [box, scores] = [await panel.boundingBox(), await board.boundingBox()]
+  assert.deepEqual([await lefts(), scores!.width], [[0, 0, 0], box!.width])
+  const top = () => page.evaluate(() => document.querySelector('score-panel')!.shadowRoot!.querySelector('score-entry')!.getBoundingClientRect().top)
+  await panel.evaluate((element) => element.setAttribute('layout', 'stack'))
+  assert.equal(await top(), 0)
+  await panel.evaluate((element) => { element.removeAttribute('layout'); element.append('Game over') })
+  const [first, , beside] = await lefts()
+  assert.ok(first === 0 && beside! > box!.width / 2, 'side by side again')
 })
 
 test('keys and taps on the game’s own content reach the game; those on the scores don’t', async (t) => {
