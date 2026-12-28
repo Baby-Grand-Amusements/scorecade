@@ -3,7 +3,7 @@
 Scoreboards for browser games. One tag gives you the whole results screen: your own "Game over", a form for the player's name, and the board. Scores stay in the browser until you give it the address of a service, so there is no server to set up first.
 
 - Works with any framework, or none. The parts are web components.
-- No dependencies, and about 16 KB.
+- No dependencies. About 17 KB to load, or 42 KB inside a game that is one file.
 - Your game never waits more than 0.8 seconds for it, and never breaks because of it.
 
 > **This is a beta.** Details can still change before 0.1.0. The [changelog](https://github.com/dills122/scorecade/blob/main/CHANGELOG.md) says what did.
@@ -55,7 +55,7 @@ Call `scores.start()` again for each new round. That's all of it.
 The plain script does the same, and defines `Scorecade`.
 
 ```html
-<script src="https://cdn.jsdelivr.net/npm/scorecade@0.1.0-beta.2/dist/scorecade.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/scorecade@0.1.0-beta.3/dist/scorecade.js"></script>
 <script>
   const scores = Scorecade.createScores({
     game: 'ann-space-race',
@@ -64,6 +64,8 @@ The plain script does the same, and defines `Scorecade`.
   …
 </script>
 ```
+
+**A game that is one file,** to download or play without a connection, can hold the script itself. Paste `dist/scorecade.js` from the package into a `<script>` of its own, or let your build do it. Nothing in it ends the script early.
 
 [examples/plain](https://github.com/dills122/scorecade/blob/main/examples/plain/index.html) is a whole game in one file.
 
@@ -95,6 +97,7 @@ scores.start().finish({ score: 18450, lap: 93400 })
 | `unit` | | For `count`: what is being counted |
 | `labels` | | For `stage`: the name of each stage, starting with 0 |
 | `season` | 1 | Raise it to start the board afresh |
+| `best` | | The best score your game already kept, if it did before it had a board. A lower one isn't called a new best then |
 
 Each player has one row on a board: their best. Boards show today, this week and all time. Days follow the player's own clock, or UTC with a [service](#share-scores-between-players).
 
@@ -113,9 +116,13 @@ If you wait for `finish`, as above, the panel is complete the moment you show it
 | `no-scores` | Shows only your own content, for a dialog that is also your pause or help screen |
 | `game` | Which game, if the page has more than one |
 
+**A game that draws its results on a canvas** can leave the panel empty, and the scores get all of it. Draw your results once `finish` is done, along with showing the panel.
+
+**It keeps the same height** while a name is typed and while the boards change, so it has room for the name form and for as many players as `rows` says. Ask for fewer on a low screen.
+
 **Enter still means "Play again".** If something in your content has `autofocus`, the first one that can be seen gets the keyboard when the panel appears, and gets it back when the player is done with the name form. The key that ended the round doesn't press it, even if it is still down.
 
-**Typing a name doesn't play the game.** Keys and taps on the scores don't reach listeners on `window` or `document`. Those on your own content do. The one exception is a listener added with `capture: true`, which hears everything first. Skip what isn't meant for it:
+**Typing a name doesn't play the game.** Keys and taps on the scores don't reach listeners on `window` or `document`. Those on your own content do, and so does letting go of a key that was pressed during play. The one exception is a listener added with `capture: true`, which hears everything first. Skip what isn't meant for it:
 
 ```js
 addEventListener('keydown', (event) => {
@@ -173,7 +180,54 @@ createScores({
 })
 ```
 
-A name that doesn't exist throws an error that lists them all.
+<details>
+<summary>All of them, with the usual wording</summary>
+
+```text
+today:          Today
+week:           Week
+all:            All time
+periods:        Period
+boards:         Board
+rank:           Rank
+player:         Player
+score:          Score
+you:            you
+loading:        Loading scores…
+empty:          No scores yet. Be the first!
+offline:        Scores are napping. Your best still counts here.
+yourBest:       Your best: {score}
+sending:        Sending your score…
+askName:        Nice run! Want it on the board?
+rankToday:      You're #{rank} today.
+boardRankToday: {board}: #{rank} today.
+onBoard:        You're on the board.
+newBest:        New best!
+sentLater:      Saved on this device. It will be sent later.
+kept:           This score stays on this device.
+nameLabel:      Your name on the board
+namePublic:     Everyone can see this. Don't use your full name.
+nameOnDevice:   Names stay on this device.
+nameFormat:     Use 2 to 16 letters from A to Z. Spaces, - and _ are fine, and up to 6 numbers.
+nameRefused:    Try a different name.
+nameSlowDown:   Wait a moment, then try again.
+save:           Save
+skip:           Skip
+cancel:         Cancel
+playingAs:      Playing as {name}
+changeName:     Change name
+someoneElse:    Someone else playing?
+orPlayAs:       Or play as
+remove:         Remove my scores
+removeSure:     Remove your name and all your scores?
+removeYes:      Remove
+removeNo:       Keep them
+removed:        Your scores are removed.
+notRemoved:     Scores are napping, so nothing was removed. Try again later.
+unlinked:       This device is unlinked. The scores stay where the name was first used.
+```
+
+</details>
 
 ### Draw your own
 

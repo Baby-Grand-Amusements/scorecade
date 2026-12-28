@@ -104,6 +104,46 @@ for (const [what, press] of stuck)
     await input.waitFor({ state: 'hidden', timeout: 2_000 })
   })
 
+test('a key that was still down when the player left the name box is the game’s again', async (t) => {
+  const { page, play, input } = await setup(t)
+  await play({ points: 500 })
+  await input.focus()
+  await page.keyboard.down('a')
+  await input.blur()
+  await page.keyboard.up('a')
+  await listen(page)
+  await page.keyboard.down('a')
+  await input.focus()
+  await page.keyboard.up('a')
+  assert.ok((await heard(page)).includes('keyup a'))
+})
+
+test('a key pressed in the game and let go in the name box is let go in the game too', async (t) => {
+  const { page, play, input } = await setup(t)
+  await play({ points: 500 })
+  await listen(page)
+  await page.keyboard.down('a')
+  await input.focus()
+  await page.keyboard.up('a')
+  assert.ok((await heard(page)).includes('keyup a'))
+  await page.keyboard.press('a')
+  await page.keyboard.press('Space')
+  assert.deepEqual(await heard(page), [])
+})
+
+test('someone new doesn’t see the rank of whoever played before them', async (t) => {
+  const { play, name, entry, input, button, status } = await setup(t)
+  await play({ points: 500 })
+  await name('Ann')
+  await has(status, "You're #1 today")
+  await button('Someone else playing?').click()
+  assert.equal(await status.textContent(), '')
+  await input.fill('Bo')
+  await button('Save').click()
+  await has(entry, 'Playing as Bo')
+  assert.equal(await status.textContent(), '')
+})
+
 test('tapping the form does not count as tapping the game', async (t) => {
   const { page, play, input, button } = await setup(t)
   await play({ points: 500 })
@@ -390,6 +430,14 @@ test('on a touch screen the name box is big enough that tapping it doesn’t zoo
   }
   assert.equal(await size(true), '16px')
   assert.equal(await size(false), '11px')
+})
+
+test('on a touch screen there is something to tap, however small the letters', async (t) => {
+  const { page, play } = await setup(t, { css: 'score-entry, score-board { --score-size: 9px }', phone: true, viewport: { width: 390, height: 800 } })
+  await play({ points: 500 })
+  const buttons = await page.getByRole('button', { name: /Save|Skip|Today|Week/ }).all()
+  assert.equal(buttons.length, 4)
+  for (const button of buttons) assert.ok((await button.boundingBox())!.height >= 24, (await button.textContent())!)
 })
 
 test('the box can be selected and tapped even where the page turns that off', async (t) => {

@@ -31,7 +31,7 @@ export interface ScoresOptions {
 export interface Scores extends EventTarget {
   readonly game: string
   readonly boards: Readonly<Record<string, Board>>
-  /** The newest run's result. A `change` event says when it moves on. */
+  /** The newest run's result, while whoever played it is the current player. A `change` event says when it moves on. */
   readonly latest: RunResult | null
   /** Who is playing, once they have a name. */
   readonly player: { id: string; name: string; tag: string } | null
@@ -168,6 +168,7 @@ export function createClient({ game, boards, storage: given, savedAs, text }: Re
   let current: string | null = null // its id, once it is saved on the device
   let copy: WaitingRun // and what was saved
   let shown: Run | null = null // the run that "latest" is about
+  let owner: string | undefined // the key of whoever played it
   let naming: { name: string; answer: Promise<NameResult> } | null = null
 
   const changed = () => scores.dispatchEvent(new Event('change'))
@@ -220,7 +221,10 @@ export function createClient({ game, boards, storage: given, savedAs, text }: Re
       .sort((a, b) => (a.run.at || 0) - (b.run.at || 0))
   const dropRun = (id: string) => device.remove(PENDING + id)
   const canClaim = (id: string | null): id is string => id !== null && !sending.has(id) && readRun(id) !== null
-  const giveRun = (id: string, key: string) => device.set(PENDING + id, { ...readRun(id), key })
+  function giveRun(id: string, key: string) {
+    device.set(PENDING + id, { ...(readRun(id) ?? copy), key })
+    if (id === current) owner = key
+  }
 
   function send(id: string): Promise<RunResult> {
     let answer = sending.get(id)
@@ -262,9 +266,9 @@ export function createClient({ game, boards, storage: given, savedAs, text }: Re
     dropRun(id)
     refreshBoards(Object.keys(values))
     const ranks: Record<string, Ranks> = {}
-    for (const board of Object.keys(values)) {
-      const given = answer?.boards?.[board]
-      ranks[board] = given ?? { ...(await rankFromTop(board, player)), ...(newBests.get(id)?.has(board) && { newBest: true }) }
+    for (const [board, value] of Object.entries(values)) {
+      const given = answer?.boards?.[board] ?? { ...(await rankFromTop(board, player)), ...(newBests.get(id)?.has(board) && { newBest: true }) }
+      ranks[board] = isBetter(boardOf(board)!, value, boardOf(board)!.best) ? given : { ...given, newBest: false }
     }
     newBests.delete(id)
     return { status: 'saved', boards: ranks }
@@ -351,6 +355,7 @@ export function createClient({ game, boards, storage: given, savedAs, text }: Re
 
   async function finish(run: Run, asked: ReturnType<typeof ask<'start'>> | null, values: unknown): Promise<RunResult> {
     current = null
+    owner = players.active()?.key
     const answer = (result: RunResult) => {
       if (newest === run) show(result)
       return result
@@ -374,7 +379,7 @@ export function createClient({ game, boards, storage: given, savedAs, text }: Re
     device.set(PENDING + id, saved)
     newBests.set(id, bests)
     waiting().slice(0, -MOST_WAITING).forEach((old) => dropRun(old.id))
-    if (newest === run) [current, copy] = [id, saved]
+    if (newest === run) [current, copy, owner] = [id, saved, player.key]
     return isNamed(player) ? send(id) : answer({ status: 'needs-name' })
   }
 
@@ -395,11 +400,12 @@ export function createClient({ game, boards, storage: given, savedAs, text }: Re
   function best(id: string): number | null {
     const board = boardOf(id)
     const value = board && device.get(bestName(board))
-    return Number.isSafeInteger(value) ? (value as number) : null
+    const own = Number.isSafeInteger(value) ? (value as number) : null
+    return board?.best !== undefined && isBetter(board, board.best, own) ? board.best : own
   }
+  const isBetter = (board: Board, value: number, old?: number | null) => (old ?? null) === null || sortValue(board, value) < sortValue(board, old!)
   function keepBest(board: Board, value: number): boolean {
-    const old = best(board.id)
-    const better = old === null || sortValue(board, value) < sortValue(board, old)
+    const better = isBetter(board, value, best(board.id))
     if (better) device.set(bestName(board), value)
     return better
   }
@@ -429,7 +435,7 @@ export function createClient({ game, boards, storage: given, savedAs, text }: Re
     const { id, name: handle, joined = false } = answer.value ?? {}
     players.describe(player.key, { id: String(id ?? about.id), handle: String(handle ?? name), joined })
     // The run on screen is theirs, also if another tab has just removed it along with the player.
-    if (latest?.status === 'needs-name' && current && !sending.has(current)) device.set(PENDING + current, { ...copy, key: player.key })
+    if (latest?.status === 'needs-name' && current && !sending.has(current)) giveRun(current, player.key)
     playersChanged()
     sendWaiting(player.key)
     return { ok: true }
@@ -593,7 +599,8 @@ export function createClient({ game, boards, storage: given, savedAs, text }: Re
   const own: Pick<Scores, 'game' | 'boards' | 'latest' | 'player' | 'players'> = {
     get game() { return game },
     get boards() { return boards },
-    get latest() { return latest },
+    // Nobody should read someone else's rank as their own. With no player at all, it may still need a name.
+    get latest() { return [undefined, owner].includes(players.active()?.key) ? latest : null },
     get player() {
       const player = players.active()
       return isNamed(player) ? { id: player.id, name: player.handle, tag: tagOf(player.id) } : null

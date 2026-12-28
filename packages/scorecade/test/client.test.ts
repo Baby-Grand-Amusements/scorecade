@@ -407,6 +407,35 @@ test('a waiting run for a board that has since been taken out is dropped quietly
   assert.deepEqual([waitingIn(context.local), context.backend.asked('save').length], [[], 1])
 })
 
+// A game that kept a best score before it had boards
+
+test('a best score the game already kept counts, so a lower one isn’t called a new best', async () => {
+  const boards = { points: { name: 'High score', best: 900 }, time: { name: 'Fastest', format: 'time', best: 60_000 } } as const
+  const { backend, page, scores } = await setup({ boards })
+  assert.deepEqual([scores.best('points'), scores.best('time')], [900, 60_000])
+  await scores.setName('Ann')
+  const newBests = async (points: number, time: number) => {
+    const result = await play(scores, { points, time })
+    return result.status === 'saved' && [Boolean(result.boards.points!.newBest), Boolean(result.boards.time!.newBest)]
+  }
+  for (const own of [true, false]) { // whether the storage says which ones are, or leaves it to us
+    backend.override = (name) => (name === 'save' ? { boards: own ? { points: { today: 1, newBest: true }, time: { today: 1, newBest: true } } : {} } : undefined)
+    assert.deepEqual(await newBests(800, 61_000), [false, false])
+    assert.deepEqual(await newBests(900, 60_000), [false, false])
+  }
+  backend.override = null
+  assert.deepEqual(await newBests(1_000, 59_000), [true, true])
+  assert.deepEqual([scores.best('points'), scores.best('time')], [1_000, 59_000])
+  assert.equal((await page({ boards })).best('points'), 1_000)
+})
+
+test('nothing kept yet, or something damaged, is as good as no best at all', async () => {
+  for (const best of [0, null, undefined, NaN, 12.5, '900']) {
+    const { scores } = await setup({ boards: { points: { name: 'High score', best: best as number } } })
+    assert.equal(scores.best('points'), null, String(best))
+  }
+})
+
 // Several players
 
 test('newPlayer then setName claims the waiting run for the new player', async () => {
@@ -464,6 +493,57 @@ test('newPlayer can’t be taken back once the new player has a run or a name', 
   await scores.forgetPlayer()
   scores.newPlayer()() // nobody to go back to
   assert.equal(scores.player, null)
+})
+
+test('a result is only shown to the player it is about, and is back when they are', async () => {
+  const { scores } = await setup()
+  await scores.setName('Ann')
+  await play(scores)
+  const { latest } = scores
+  assert.equal(latest?.status, 'saved')
+  scores.newPlayer()
+  assert.equal(scores.latest, null)
+  await scores.setName('Mia')
+  await settle()
+  assert.equal(scores.latest, null)
+  scores.switchPlayer(0)
+  assert.equal(scores.latest, latest)
+  scores.switchPlayer(1)
+  assert.equal((await play(scores)).status, 'saved')
+  assert.notEqual(scores.latest, null)
+})
+
+test('an answer that arrives after someone else took over isn’t shown as theirs', async () => {
+  const { backend, scores } = await setup()
+  await scores.setName('Ann')
+  let answer = () => {}
+  backend.override = (name) => (name === 'save' ? new Promise((resolve) => { answer = () => resolve({ boards: { points: RANKS } }) }) : undefined)
+  const run = play(scores)
+  await settle()
+  scores.newPlayer()
+  await scores.setName('Mia')
+  answer()
+  await run
+  await settle()
+  assert.deepEqual([scores.player?.name, scores.latest], ['Mia', null])
+  scores.switchPlayer(0)
+  assert.deepEqual(scores.latest, { status: 'saved', boards: { points: RANKS } })
+})
+
+test('a player who is removed in another tab while their run is on its way: a name is asked for again', async () => {
+  const { backend, page, scores } = await setup()
+  await scores.setName('Ann')
+  const other = await page()
+  backend.override = async (name) => {
+    if (name !== 'save') return
+    backend.override = null
+    await other.forgetPlayer()
+  }
+  await play(scores)
+  assert.deepEqual([scores.player, scores.latest?.status], [null, 'needs-name'])
+  await scores.setName('Zed')
+  await settle()
+  assert.equal(scores.latest?.status, 'saved')
 })
 
 test('newPlayer leaves runs that are already saved with the first player', async () => {

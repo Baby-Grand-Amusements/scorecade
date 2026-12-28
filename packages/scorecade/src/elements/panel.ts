@@ -3,25 +3,25 @@ import type { ScoreBoard } from './board.ts'
 import { h, keepInside, ScoresElement } from './dom.ts'
 import type { ScoreEntry } from './entry.ts'
 
-// It sizes itself by its own width, because games put it in dialogs. A box that does that has no width of
-// its own to give a dialog that is as big as its content, so it says what it would like instead. Most boxes
-// that centre something won't go below that, so it can't be more than the screen has room for.
+// How wide it is never depends on what is in it, or it would change along with the rows. A dialog that is as big
+// as its content is told what it would like instead. Most boxes that centre something won't go below that, so it
+// can't be more than the screen has room for. It isn't a container: the game's own content may be sized by one.
 const css = `
-:host { display: block; container: score-panel / inline-size; contain-intrinsic-inline-size: min(720px, 100vw - 48px); min-width: 0; max-width: 100% }
+:host { display: block; contain: inline-size; contain-intrinsic-inline-size: min(720px, 100vw - 48px); min-width: 0; max-width: 100% }
 @supports not (contain-intrinsic-inline-size: 1px) { :host { width: min(720px, 100vw - 48px) } }
 :host([hidden]) { display: none !important }
 :host([waiting]) { visibility: hidden }
 .panel { display: grid; gap: calc(var(--score-gap, 12px) * 1.5) }
 .panel > * { min-width: 0 }
-/* Stays in view while the scores scroll beside it. Stacked, it has nowhere to go. */
-.own { position: sticky; top: 0; align-self: start }
+.own { align-self: start }
 .scores { display: flex; flex-direction: column; gap: var(--score-gap, 12px) }
 score-board { flex: 1 }
-:host([layout=side]) .both { grid-template-columns: 1fr 1fr }
-@container score-panel (min-width: 560px) {
-  :host(:not([layout=stack])) .both { grid-template-columns: 1fr 1fr }
-}
-:host([no-scores]) { container-type: normal; width: auto }
+[hidden] + .scores { grid-column: 1 / -1 }
+:host([layout=side]) .both, :host(:not([layout=stack])) .wide.both { grid-template-columns: 1fr 1fr }
+/* Stays in view while the scores scroll beside it. Below it, they would scroll through it. */
+:host([layout=side]) .own, :host(:not([layout=stack])) .wide .own { position: sticky; top: 0 }
+:host([no-scores]) { contain: none; width: auto }
+:host([no-scores]) .panel { display: block }
 :host([no-scores]) .scores { display: none }
 `
 const SETTINGS = ['board', 'period', 'rows']
@@ -32,6 +32,7 @@ export class ScorePanel extends ScoresElement {
   static observedAttributes = ['game', ...SETTINGS]
 
   #panel: HTMLElement | undefined
+  #own = h('div', { class: 'own', part: 'content' }, h('slot', { onslotchange: () => this.#fit() }))
   #strip!: HTMLElement // as wide as the panel but without a height, since #resized changes the panel's own
   #scores!: HTMLElement
   #entry!: ScoreEntry
@@ -43,7 +44,7 @@ export class ScorePanel extends ScoresElement {
   connectedCallback() {
     if (!this.#panel) {
       this.#scores = h('div', { class: 'scores', part: 'scores' })
-      this.#panel = h('div', { class: 'panel' }, h('div', { class: 'own', part: 'content' }, h('slot')), this.#scores)
+      this.#panel = h('div', { class: 'panel' }, this.#own, this.#scores)
       this.#strip = h('div')
       keepInside(this.#scores)
       this.attachShadow({ mode: 'open' }).append(h('style', {}, css), this.#strip, this.#panel)
@@ -51,6 +52,7 @@ export class ScorePanel extends ScoresElement {
       this.addEventListener('keydown', this.#onKey, true)
       this.addEventListener('keypress', this.#onKey, true)
       this.addEventListener('keyup', this.#onKey, true)
+      this.#fit()
     }
     this.#size.observe(this.#strip)
     super.connectedCallback()
@@ -88,7 +90,8 @@ export class ScorePanel extends ScoresElement {
     if ((!finishing && !scores.latest) || this.hasAttribute('no-scores')) return
     // Put on the page for a run that has just ended, so it is held back until it is complete as well.
     this.#view.finishing()
-    if (!finishing) soon(this.#view.ready([])).then(() => this.#view.finished())
+    // Unless another run ends in the meantime, which then says itself when it is ready.
+    if (!finishing) soon(this.#view.ready([])).then(() => inside(scores).finishing || this.#view.finished())
   }
 
   protected leave(scores: Scores) {
@@ -113,13 +116,19 @@ export class ScorePanel extends ScoresElement {
     }
   }
 
+  // A game that draws its results on a canvas has nothing to put here, so it gets no room either.
+  #fit() {
+    this.#own.hidden = !this.childElementCount && !this.textContent!.trim()
+  }
+
   // Told before anything is painted.
   #resized() {
     const rendered = this.getClientRects().length > 0
     const appeared = rendered && !this.#rendered
     this.#rendered = rendered
     if (!rendered) this.#key = ''
-    // As tall as with the name form open, so that nothing moves when it closes. The board fills what is left.
+    this.#panel!.classList.toggle('wide', this.offsetWidth >= 560)
+    // As tall as with the name form open, so that nothing moves when that closes. The board fills what is left.
     if (this.#board?.offsetHeight) {
       const gap = parseFloat(getComputedStyle(this.#scores).rowGap) || 0
       this.#scores.style.minHeight = `${Math.ceil(this.#entry.fullHeight() + gap + this.#board.fullHeight())}px`
