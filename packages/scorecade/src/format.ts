@@ -6,11 +6,9 @@ export function formatScore(board: Pick<Board, 'format' | 'unit' | 'labels'>, va
   if (value === null || !Number.isFinite(value)) return '–' // such as a best that isn't there yet
   switch (board.format) {
     case 'time': {
-      // Whole tenths, cut off rather than rounded, so a time never looks better than it was.
-      const tenths = Math.floor(value / 100)
-      const minutes = Math.floor(tenths / 600)
-      const seconds = Math.floor((tenths % 600) / 10)
-      return `${minutes}:${String(seconds).padStart(2, '0')}.${tenths % 10}`
+      // Whole hundredths, cut off rather than rounded, as a stopwatch does.
+      const two = (part: number) => String(Math.floor(part)).padStart(2, '0')
+      return `${Math.floor(value / 60_000)}:${two((value % 60_000) / 1_000)}.${two((value % 1_000) / 10)}`
     }
     case 'cash':
       return `${value < 0 ? '−' : ''}$${whole(Math.abs(value))}`

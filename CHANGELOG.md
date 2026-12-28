@@ -2,6 +2,26 @@
 
 All three packages have the same version and are released together. Until 0.1.0, any beta can change how something is used. Whatever you have to change in your game is listed here under **To change**.
 
+## 0.1.0-beta.4
+
+Everything here came from adding Scorecade to four more games: a race, a fishing game, a game that is played for a while and then goes on another day, and one inside a pretend desktop.
+
+**To change:** nothing, unless you have a CSS rule or a text for something below. `kept` in `text` now usually says "This score isn't on the board."
+
+- **Fixed:** somebody who played more than twenty rounds without choosing a name could lose their best one. The oldest made room for new ones, however good it was.
+- **Fixed:** with several rounds waiting for a name, the newest could be called a new best although an older one was better.
+- **Fixed:** `<score-panel game="…">` stayed empty when it was added as HTML after `createScores`.
+- **Fixed:** the panel got smaller when a name was saved, if others had played in the same browser.
+- **Fixed:** a panel with `no-scores` still waited for the scores when it was opened right after `finish()`.
+- **Fixed:** after `await scores.setName(…)`, a board that is kept in the browser didn't have all the scores yet.
+- **New:** `finish({})` ends a round without a score, such as a lost race.
+- **New:** the name form can be beside the board, for a phone held sideways. See "On a low screen" in the README.
+- **Better:** times show hundredths, such as 1:33.40. Two that differed could look the same.
+- **Better:** with several boards, the panel opens on the first one named in `finish`, and "New best!" comes right after the board it is about.
+- **Better:** "Someone else playing?" says that the last score stays with whoever played before.
+- **Better:** your content and the scores are side by side only if there is room for the size of the letters.
+- **Documented:** rounds without a name, rounds that go on another day, old best times, and what the two smaller tags don't do.
+
 ## 0.1.0-beta.3
 
 Everything here came from adding Scorecade to three real games.

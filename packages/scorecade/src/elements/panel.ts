@@ -15,7 +15,9 @@ const css = `
 .panel > * { min-width: 0 }
 .own { align-self: start }
 .scores { display: flex; flex-direction: column; gap: var(--score-gap, 12px) }
-score-board { flex: 1 }
+.scores > * { width: 100%; min-width: 0 } /* half each, if a game puts them in a row */
+score-board { flex: 1 1 auto }
+.strip { font-size: var(--score-size, 16px) }
 [hidden] + .scores { grid-column: 1 / -1 }
 :host([layout=side]) .both, :host(:not([layout=stack])) .wide.both { grid-template-columns: 1fr 1fr }
 /* Stays in view while the scores scroll beside it. Below it, they would scroll through it. */
@@ -29,23 +31,26 @@ const SETTINGS = ['board', 'period', 'rows']
 // <score-panel board="…" period="today|week|all" rows="5" layout="auto|side|stack" no-scores game="…">
 // The whole results screen: the game's own content next to the name entry and the board.
 export class ScorePanel extends ScoresElement {
-  static observedAttributes = ['game', ...SETTINGS]
+  static observedAttributes = ['game', 'no-scores', ...SETTINGS]
 
   #panel: HTMLElement | undefined
   #own = h('div', { class: 'own', part: 'content' }, h('slot', { onslotchange: () => this.#fit() }))
-  #strip!: HTMLElement // as wide as the panel but without a height, since #resized changes the panel's own
+  #strip!: HTMLElement // as wide as the panel but without a height, since #resized changes the panel's own. Its letters are the scores'
   #scores!: HTMLElement
   #entry!: ScoreEntry
   #board!: ScoreBoard
   #rendered = false // it has a place on the page, so whatever changes now would be seen changing
-  #size = new ResizeObserver(() => this.#resized())
+  #coming = false // a run has ended and its results aren't ready yet
+  #size = new ResizeObserver((changes) => this.#resized(changes.every(({ target }) => target === this.#entry)))
+  #width = 0
+  #height = 0 // of the scores, the most they needed since they got this width
   #key = '' // the last one pressed while it was on screen
 
   connectedCallback() {
     if (!this.#panel) {
       this.#scores = h('div', { class: 'scores', part: 'scores' })
       this.#panel = h('div', { class: 'panel' }, this.#own, this.#scores)
-      this.#strip = h('div')
+      this.#strip = h('div', { class: 'strip' })
       keepInside(this.#scores)
       this.attachShadow({ mode: 'open' }).append(h('style', {}, css), this.#strip, this.#panel)
       this.shadowRoot!.addEventListener('scorecade-let-go', () => this.#focusOwn(false))
@@ -87,6 +92,7 @@ export class ScorePanel extends ScoresElement {
     const { views, finishing } = inside(scores)
     views.add(this.#view)
     this.#size.observe(this.#board.list)
+    this.#size.observe(this.#entry)
     if ((!finishing && !scores.latest) || this.hasAttribute('no-scores')) return
     // Put on the page for a run that has just ended, so it is held back until it is complete as well.
     this.#view.finishing()
@@ -97,23 +103,32 @@ export class ScorePanel extends ScoresElement {
   protected leave(scores: Scores) {
     inside(scores).views.delete(this.#view)
     this.#size.unobserve(this.#board.list)
+    this.#size.unobserve(this.#entry)
+    this.#coming = false
     this.removeAttribute('waiting')
   }
 
   protected changed(name: string) {
+    if (name === 'no-scores') return this.#hold()
     const value = this.getAttribute(name) ?? (name === 'rows' ? '5' : null)
     if (value === null) this.#board.removeAttribute(name)
     else this.#board.setAttribute(name, value)
   }
 
   #view: View = {
-    finishing: () => this.toggleAttribute('waiting', !this.#rendered || this.hasAttribute('waiting')),
+    finishing: () => this.#hold(true),
     ready: () => this.#board.prepare(),
-    finished: () => {
-      if (!this.hasAttribute('waiting')) return
-      this.removeAttribute('waiting')
-      if (this.#rendered) this.#focusOwn(true)
-    }
+    finished: () => this.#hold(false)
+  }
+
+  // Held back while results are coming, unless people can see it already or it doesn't show them.
+  #hold(coming = this.#coming) {
+    this.#coming = coming
+    const held = this.hasAttribute('waiting')
+    const hold = coming && !this.hasAttribute('no-scores') && (held || !this.#rendered)
+    if (hold === held) return
+    this.toggleAttribute('waiting', hold)
+    if (!hold && this.#rendered) this.#focusOwn(true)
   }
 
   // A game that draws its results on a canvas has nothing to put here, so it gets no room either.
@@ -122,16 +137,25 @@ export class ScorePanel extends ScoresElement {
   }
 
   // Told before anything is painted.
-  #resized() {
+  #resized(onlyEntry: boolean) {
     const rendered = this.getClientRects().length > 0
     const appeared = rendered && !this.#rendered
     this.#rendered = rendered
     if (!rendered) this.#key = ''
-    this.#panel!.classList.toggle('wide', this.offsetWidth >= 560)
+    const width = this.offsetWidth
+    this.#panel!.classList.toggle('wide', width >= Math.max(560, 35 * parseFloat(getComputedStyle(this.#strip).fontSize)))
+    if (width !== this.#width) this.#height = 0 // also when it closes
+    this.#width = width
     // As tall as with the name form open, so that nothing moves when that closes. The board fills what is left.
+    // The names of others on this browser may need more, and then it stays that tall. While it is on screen, that
+    // is the only reason to change: a longer message has room where the form was.
     if (this.#board?.offsetHeight) {
-      const gap = parseFloat(getComputedStyle(this.#scores).rowGap) || 0
-      this.#scores.style.minHeight = `${Math.ceil(this.#entry.fullHeight() + gap + this.#board.fullHeight())}px`
+      const { rowGap, flexDirection } = getComputedStyle(this.#scores)
+      const row = flexDirection.startsWith('row')
+      const entry = Math.max(onlyEntry && this.#height ? 0 : this.#entry.fullHeight(), row ? 0 : this.#entry.offsetHeight)
+      const board = this.#board.fullHeight()
+      this.#height = Math.max(this.#height, Math.ceil(row ? Math.max(entry, board) : entry + (parseFloat(rowGap) || 0) + board))
+      this.#scores.style.minHeight = `${this.#height}px`
     }
     if (appeared && !this.hasAttribute('waiting')) this.#focusOwn(true)
   }

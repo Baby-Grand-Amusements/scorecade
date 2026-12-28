@@ -137,7 +137,7 @@ test('someone new doesn’t see the rank of whoever played before them', async (
   await name('Ann')
   await has(status, "You're #1 today")
   await button('Someone else playing?').click()
-  assert.equal(await status.textContent(), '')
+  assert.equal(await status.textContent(), 'That score stays with Ann.')
   await input.fill('Bo')
   await button('Save').click()
   await has(entry, 'Playing as Bo')
@@ -212,11 +212,20 @@ test('finish a run, choose a name, see the rank, and the board marks your row', 
   assert.equal(await rows.nth(1).getAttribute('part'), 'row')
 })
 
+test('with two boards, it says which of them has a new best', async (t) => {
+  const { play, name, status } = await setup(t)
+  await play({ points: 500, count: 9 })
+  await name('Ann')
+  await play({ points: 600, count: 3 })
+  await has(status, 'Points: #1 today. New best! Rounds: #1 today.')
+  assert.match((await status.textContent())!, /Rounds: #1 today\.$/)
+})
+
 test('a run on two boards names each of them; without ranks it still says it worked', async (t) => {
   const { page, play, name, status } = await setup(t)
   await play({ points: 500, time: 3_000 })
   await name('Ann')
-  await has(status, 'Points: #1 today. Fastest lap: #1 today. New best!')
+  await has(status, 'Points: #1 today. New best! Fastest lap: #1 today. New best!')
   await page.evaluate(() => {
     const { storage } = (window as any).lab
     storage.save = async () => ({ boards: { points: {} } })
@@ -256,7 +265,7 @@ test('Skip keeps the score on this device and hides the form', async (t) => {
   await play({ points: 500 })
   await button('Skip').click()
   await input.waitFor({ state: 'hidden' })
-  await has(status, 'This score stays on this device.')
+  await has(status, "This score isn't on the board.")
   assert.equal(await page.evaluate(() => (window as any).scores.best('points')), 500)
   assert.equal(await asked('save'), 0)
 })
@@ -303,7 +312,7 @@ test('once someone else has played, Skip keeps only their run off the board', as
   await play({ points: 700 }) // played on without choosing a name
   await button('Skip').click()
   await input.waitFor({ state: 'hidden' })
-  await has(status, 'this device')
+  await has(status, "isn't on the board")
   assert.equal(await asked('save'), 1)
   assert.equal(await page.evaluate(() => (window as any).scores.player), null)
 })
@@ -321,7 +330,7 @@ test('someone else can take over while the last score is still being sent', asyn
   await slow
   await button('Skip').click()
   await input.waitFor({ state: 'hidden' })
-  await has(status, 'this device')
+  await has(status, "isn't on the board")
 })
 
 test('Change name renames existing rows', async (t) => {
