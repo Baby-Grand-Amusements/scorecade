@@ -41,7 +41,7 @@ export class ScorePanel extends ScoresElement {
   #board!: ScoreBoard
   #rendered = false // it has a place on the page, so whatever changes now would be seen changing
   #coming = false // a run has ended and its results aren't ready yet
-  #size = new ResizeObserver(() => this.#resized())
+  #size = new ResizeObserver((changes) => this.#resized(changes.every(({ target }) => target === this.#entry)))
   #width = 0
   #height = 0 // of the scores, the most they needed since they got this width
   #key = '' // the last one pressed while it was on screen
@@ -137,7 +137,7 @@ export class ScorePanel extends ScoresElement {
   }
 
   // Told before anything is painted.
-  #resized() {
+  #resized(onlyEntry: boolean) {
     const rendered = this.getClientRects().length > 0
     const appeared = rendered && !this.#rendered
     this.#rendered = rendered
@@ -147,11 +147,12 @@ export class ScorePanel extends ScoresElement {
     if (width !== this.#width) this.#height = 0 // also when it closes
     this.#width = width
     // As tall as with the name form open, so that nothing moves when that closes. The board fills what is left.
-    // The names of others on this browser may need more, and then it stays that tall.
+    // The names of others on this browser may need more, and then it stays that tall. While it is on screen, that
+    // is the only reason to change: a longer message has room where the form was.
     if (this.#board?.offsetHeight) {
       const { rowGap, flexDirection } = getComputedStyle(this.#scores)
       const row = flexDirection.startsWith('row')
-      const entry = Math.max(this.#entry.fullHeight(), row ? 0 : this.#entry.offsetHeight)
+      const entry = Math.max(onlyEntry && this.#height ? 0 : this.#entry.fullHeight(), row ? 0 : this.#entry.offsetHeight)
       const board = this.#board.fullHeight()
       this.#height = Math.max(this.#height, Math.ceil(row ? Math.max(entry, board) : entry + (parseFloat(rowGap) || 0) + board))
       this.#scores.style.minHeight = `${this.#height}px`

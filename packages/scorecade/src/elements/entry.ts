@@ -102,6 +102,7 @@ export class ScoreEntry extends ScoresElement {
       result!.textContent ||= this.#text.askName
       form!.hidden = false
       const links = form!.lastElementChild!
+      links.firstElementChild!.textContent = this.#text.cancel // as it says once they have a name
       for (const link of links.children) (link as HTMLElement).hidden = false
       ;(links.previousElementSibling as HTMLElement).hidden = true
       sure!.hidden = known!.hidden = true

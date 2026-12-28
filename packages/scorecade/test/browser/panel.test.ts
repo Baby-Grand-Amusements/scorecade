@@ -449,6 +449,29 @@ test('it never gets smaller while it is on screen, also when others have played 
   assert.equal((await place(page)).panel.height, wide, 'another width needs another height')
 })
 
+test('saving a first name moves nothing, whatever the width and however long the message gets', async (t) => {
+  for (const width of [330, 370, 400, 430]) {
+    const { page, play, name, entry, button } = await setup(t, { body: `<div style="width: ${width}px"><score-panel>${OWN}</score-panel></div>`, css: LOOK })
+    await play({ points: 500, count: 3 })
+    await page.waitForTimeout(200)
+    const stop = await record(page)
+    await name('Ann')
+    await has(entry, 'Playing as Ann')
+    await page.waitForTimeout(400)
+    const frames = await stop()
+    assert.equal(sizes(frames).length, 1, `${width}px: ${sizes(frames)}`)
+    await play({ points: 100 }) // a short message again
+    await page.waitForTimeout(100)
+    const again = await record(page)
+    await button('Change name').click()
+    await page.waitForTimeout(400)
+    await button('Cancel').click()
+    await page.waitForTimeout(400)
+    const later = await again()
+    assert.equal(sizes(later).length, 1, `${width}px, changing it: ${sizes(later)}`)
+  }
+})
+
 test('on a short, narrow screen everything scrolls together, and nothing slides over anything else', async (t) => {
   const { page, play, open, panel } = await setup(t, { viewport: { width: 360, height: 400 } })
   await play({ points: 500 })
