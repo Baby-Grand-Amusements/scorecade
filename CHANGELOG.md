@@ -2,7 +2,7 @@
 
 All three packages have the same version and are released together. Until 0.1.0, any beta can change how something is used. Whatever you have to change in your game is listed here under **To change**.
 
-## Not released yet
+## 0.1.0-beta.3
 
 Everything here came from adding Scorecade to three real games.
 
@@ -24,7 +24,7 @@ Everything here came from adding Scorecade to three real games.
 
 ## 0.1.0-beta.2
 
-The same as 0.1.0-beta.1, and nothing to change. It is the first version that GitHub built and handed to npm.
+Only tried out how GitHub builds a version and hands it to npm. It is the same as 0.1.0-beta.1 and was never published there.
 
 ## 0.1.0-beta.1
 
