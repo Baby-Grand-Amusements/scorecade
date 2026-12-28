@@ -15,7 +15,7 @@ A starting point for telling your players what happens to their data. It describ
 | A keyed hash of their network, browser and operating system | 30 days after they last played or chose a name from there |
 | Whether the owner blocked them, or the service flagged them because many new players came from one connection | Until they choose "Remove my scores" |
 
-"Remove my scores" deletes all of this at once, except that a run was used, without whose it was. It only works in the browser where the player first chose their name. Someone who cleared that browser and got their scores back by name can let go of them, but not delete them. They have to ask you, and there is no command for it yet: `block` takes them off every board, but keeps what is stored.
+"Remove my scores" deletes all of this at once, except that a run was used, without whose it was. It only works in the browser where the player first chose their name. Someone who cleared that browser and got their scores back by name can let go of them, but not delete them. They have to ask you: the owner's command `delete` removes the same as the button does. `block` only takes a player off every board, and keeps what is stored.
 
 These times count from the daily `cleanup()`, so nothing is deleted if it is never called.
 
