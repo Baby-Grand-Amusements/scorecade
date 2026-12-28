@@ -3,7 +3,7 @@
 Scoreboards for browser games. One tag gives you the whole results screen: your own "Game over", a form for the player's name, and the board. Scores stay in the browser until you give it the address of a service, so there is no server to set up first.
 
 - Works with any framework, or none. The parts are web components.
-- No dependencies. About 17 KB to load, or 42 KB inside a game that is one file.
+- No dependencies. About 17 KB to load, or 45 KB inside a game that is one file.
 - Your game never waits more than 0.8 seconds for it, and never breaks because of it.
 
 > **This is a beta.** Details can still change before 0.1.0. The [changelog](https://github.com/dills122/scorecade/blob/main/CHANGELOG.md) says what did.
@@ -200,6 +200,8 @@ Restyle one piece with `::part()`, as in `score-panel::part(title) { color: toma
 Small text in a row, such as the rank, has the color `--score-muted`. If you give the player's own row a dark background, set that as well: `score-panel::part(me) { background: #121833; --score-muted: #fff }`.
 
 **A font inside your page's own CSS** only starts loading when something uses it, which would be the results. Load it earlier, so that the letters don't change in front of the player: `document.fonts.load('16px "My Font"')`.
+
+**A picture in the panel's CSS,** such as a frame, can come a moment after the letters for the same reason, even if it is part of the file. Use it somewhere on the page from the start, where nobody sees it: `canvas { background: url(frame.svg) 0 0 / 0 }`.
 
 ### Words
 

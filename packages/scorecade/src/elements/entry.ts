@@ -4,6 +4,7 @@ import type { NameResult, Ranks, RunResult } from '../types.ts'
 import { fade, glide, h, heightOf, letGo, rankText, ScoresElement } from './dom.ts'
 
 const PRESSES = ['Enter', ' ', 'Escape']
+const LONGEST_PRESS_MS = 5_000
 
 // <score-entry game="…"> shows how the last run did, and asks for a name when one is needed.
 export class ScoreEntry extends ScoresElement {
@@ -27,17 +28,20 @@ export class ScoreEntry extends ScoresElement {
 
   #editing = false // the player asked to change their name
   #asking = false // "remove my scores" is waiting for an answer
-  #saving = false
+  #saving: Promise<void> | null = null
+  #name: string | undefined // of the player that all this is about
   #settled = false // it has been on screen for a moment, so changes should be smooth
   #undo: (() => void) | null = null // takes back "Someone else playing?" until they play or choose a name
   #note = '' // the last thing done here, shown until the next run
 
   #pressed = new Set<string>()
   #released: (() => void)[] = []
-  #acting = false // a button was pressed with a key that is still down
+  #acting = false // a button was pressed that has to wait
+  #code = '' // of the key pressed last in here, while it is down
 
   protected build(scores: Scores) {
     const { text, onDevice } = inside(scores)
+    const { nameFormat, nameRefused, nameSlowDown, offline } = text
     this.#scores = scores
     this.#text = text
     this.#editing = this.#asking = false
@@ -57,7 +61,8 @@ export class ScoreEntry extends ScoresElement {
     this.#form = h('form', { part: 'form', hidden: true, novalidate: true, onsubmit: (event) => this.#submit(event) },
       h('label', { for: 'name' }, text.nameLabel),
       h('div', { class: 'line' }, this.#input, this.#save),
-      h('div', { class: 'note' }, this.#problem, h('p', { id: 'rule', class: 'quiet small' }, onDevice ? text.nameOnDevice : text.namePublic)),
+      h('div', { class: 'note' }, this.#problem, h('p', { id: 'rule', class: 'quiet small' }, onDevice ? text.nameOnDevice : text.namePublic),
+        ...(onDevice ? [nameFormat] : [nameFormat, nameRefused, nameSlowDown, offline]).map((says) => h('p', { class: 'spare', part: 'message' }, says))),
       this.#others,
       h('div', { class: 'links' }, this.#skip, this.#someoneElse, this.#forget)
     )
@@ -85,8 +90,7 @@ export class ScoreEntry extends ScoresElement {
   }
 
   protected leave(scores: Scores) {
-    this.#pressed.clear()
-    this.#noKeysDown()
+    this.#allUp()
     scores.removeEventListener('change', this.#onChange)
   }
 
@@ -95,8 +99,8 @@ export class ScoreEntry extends ScoresElement {
    * or a panel that fits its place perfectly wouldn't any more once a family has played.
    */
   fullHeight(): number {
-    // After a round without a score, nobody without a name can open it.
-    if (this.#scores.latest && this.#box.classList.contains('empty')) return 0
+    // Nobody without a name can open it after a round without a score.
+    if (this.#scores.latest && this.empty) return 0
     return heightOf(this.#box, (copy) => {
       const [result, form, sure, known] = copy.children as unknown as HTMLElement[]
       copy.className = 'box'
@@ -107,19 +111,21 @@ export class ScoreEntry extends ScoresElement {
       for (const link of links.children) (link as HTMLElement).hidden = false
       ;(links.previousElementSibling as HTMLElement).hidden = true
       sure!.hidden = known!.hidden = true
-      form!.querySelector('#problem')!.textContent = this.#text.nameFormat // the longest it has to say
     })
   }
 
+  /** It has nothing to say. */
+  get empty() {
+    return this.#box.classList.contains('empty')
+  }
   /** How tall it is by itself, however tall its place is. */
   ownHeight = () => heightOf(this.#box)
 
   #onChange = () => {
-    if (this.#sending) {
-      this.#note = ''
-      this.#undo = null
-    }
-    this.#render()
+    if (!this.#sending) return this.#render()
+    this.#note = ''
+    this.#undo = null
+    this.#render('')
   }
   get #sending() {
     return isSending(this.#scores.latest)
@@ -136,33 +142,48 @@ export class ScoreEntry extends ScoresElement {
     // Only the keys that press buttons. macOS never reports some releases, such as Caps Lock going
     // on or a key let go while Command is down, and waiting for one would leave the form stuck.
     this.addEventListener('keydown', (event) => {
-      if (PRESSES.includes(event.key)) this.#pressed.add(event.key)
-      if (event.key === 'Escape') this.#escape(event)
+      const { key, code, repeat } = event
+      if (!repeat) this.#code = code
+      else if (code !== this.#code && key.length === 1) event.preventDefault() // a letter still down from play
+      if (PRESSES.includes(key)) this.#pressed.add(key)
+      if (key === 'Escape') this.#escape(event)
     })
-    this.addEventListener('keyup', ({ key }) => {
+    this.addEventListener('keyup', ({ key, code }) => {
       if (key === 'Meta') this.#pressed.clear()
       this.#pressed.delete(key)
+      if (code === this.#code) this.#code = ''
       this.#noKeysDown()
     })
-    this.addEventListener('focusout', () => {
-      this.#pressed.clear()
-      this.#noKeysDown()
-    })
+    this.addEventListener('focusout', this.#allUp)
+  }
+  #allUp = () => {
+    this.#pressed.clear()
+    this.#code = ''
+    this.#noKeysDown()
   }
   #noKeysDown() {
     if (this.#pressed.size === 0) this.#released.splice(0).forEach((go) => go())
   }
+  // A game may keep a release to itself, so it doesn't wait forever.
   #keysUp() {
-    return this.#pressed.size === 0 ? undefined : new Promise<void>((resolve) => { this.#released.push(resolve) })
+    if (this.#pressed.size === 0) return
+    return new Promise<void>((resolve) => {
+      const timer = setTimeout(this.#allUp, LONGEST_PRESS_MS)
+      this.#released.push(() => {
+        clearTimeout(timer)
+        resolve()
+      })
+    })
   }
-  // Waits for the key that pressed a button. Taps go straight through, since phones only open
-  // the keyboard while a tap is being handled.
+  // Waits for the key that pressed a button, and for a name that is being saved. Other taps go straight through,
+  // since phones only open the keyboard while a tap is being handled.
   #onceUp(act: () => void) {
     return async () => {
       if (this.#acting) return
-      if (this.#pressed.size > 0) {
+      if (this.#pressed.size > 0 || this.#saving) {
         this.#acting = true
         await this.#keysUp()
+        await this.#saving
         this.#acting = false
       }
       act()
@@ -217,6 +238,13 @@ export class ScoreEntry extends ScoresElement {
     if (this.#saving) return
     const { latest, player, players } = this.#scores
     const text = this.#text
+    // Someone else plays now, perhaps because the game says so. What was typed here wasn't about them.
+    if (player?.name !== this.#name) {
+      this.#name = player?.name
+      this.#editing = this.#asking = false
+      this.#undo = null
+      this.#input.value = ''
+    }
     const needsName = latest?.status === 'needs-name'
     // While a newer run is on its way, an open form stays open.
     const wanted = needsName || (this.#sending && !this.#form.hidden)
@@ -235,14 +263,14 @@ export class ScoreEntry extends ScoresElement {
     this.#skip.textContent = player || this.#undo || !needsName ? text.cancel : text.skip
     this.#someoneElse.hidden = !player
     this.#forget.hidden = !player || !inside(this.#scores).canForget
-    const others = players.flatMap(({ name, active }, index) => (name && !active ? [{ name, index }] : []))
+    const others = players.flatMap(({ name, active }, index) => (name && !active ? [[name, index] as const] : []))
     this.#others.hidden = others.length === 0
     const names = JSON.stringify(others)
     if (this.#others.dataset.names !== names) {
       this.#others.dataset.names = names
       this.#others.replaceChildren(
         h('span', { class: 'quiet' }, text.orPlayAs),
-        ...others.map(({ name, index }) => this.#link(name, () => this.#switch(index)))
+        ...others.map((other) => this.#link(other[0], () => this.#switch(...other)))
       )
     }
   }
@@ -286,6 +314,7 @@ export class ScoreEntry extends ScoresElement {
   // A score that is already saved isn't theirs, and they may well think so: the button is right below it.
   #newPlayer() {
     const { player, latest } = this.#scores
+    this.#name = undefined // so that the form stays open
     const undo = this.#scores.newPlayer()
     this.#input.value = ''
     const stays = player && latest?.status === 'saved' && !this.#scores.latest
@@ -293,10 +322,12 @@ export class ScoreEntry extends ScoresElement {
     this.#input.focus()
   }
 
-  async #switch(index: number) {
-    if (this.#saving) return
-    await this.#together(() => this.#scores.switchPlayer(index))
-    this.#update()
+  // They may have another place in the list by now, if a name was being saved. Two can have the same one.
+  #switch(name: string, index: number) {
+    this.#together((scores) => {
+      const names = scores.players.map((player) => player.name)
+      scores.switchPlayer(names[index] === name ? index : names.indexOf(name))
+    }, () => this.#update())
   }
 
   #leave() {
@@ -305,35 +336,33 @@ export class ScoreEntry extends ScoresElement {
     this.#update()
   }
 
-  async #submit(event: Event) {
+  #submit(event: Event) {
     event.preventDefault()
-    if (this.#saving) return
-    this.#saving = true
-    const name = this.#input.value
-    await this.#keysUp()
-    const answer = await this.#together(() => this.#scores.setName(name))
-    if (answer.ok) {
-      this.#input.value = ''
-      return this.#update()
-    }
-    // Set again even if it is the same, so that it is read out again.
-    glide(this.#box, () => {
-      this.#show()
-      this.#problem.textContent = this.#wrong(answer)
+    const input = this.#input
+    this.#together((scores) => scores.setName(input.value), (answer) => {
+      if (answer.ok) return this.#update()
+      // Set again even if it is the same, so that it is read out again.
+      glide(this.#box, () => {
+        this.#show()
+        this.#problem.textContent = this.#wrong(answer)
+      })
+      fade(this.#problem)
     })
-    fade(this.#problem)
   }
 
   // The form stays as it is until the boards are up to date as well, so that all of it changes in the same frame.
-  async #together<T>(change: () => T | Promise<T>): Promise<T> {
-    this.#saving = true
-    this.#save.setAttribute('aria-disabled', 'true')
-    const answer = await change()
-    await inside(this.#scores).shown()
-    await this.#keysUp()
-    this.#saving = false
-    this.#save.removeAttribute('aria-disabled')
-    return answer
+  #together<T>(change: (scores: Scores) => T | Promise<T>, done: (answer: T) => void) {
+    const scores = this.#scores
+    this.#saving ??= (async () => {
+      await this.#keysUp()
+      this.#save.setAttribute('aria-disabled', 'true')
+      const answer = await change(scores)
+      await inside(scores).shown()
+      await this.#keysUp()
+      this.#saving = null
+      this.#save.removeAttribute('aria-disabled')
+      done(answer)
+    })()
   }
 
   #wrong({ reason }: NameResult & { ok: false }) {
@@ -343,7 +372,6 @@ export class ScoreEntry extends ScoresElement {
 
   async #remove() {
     const answer = await this.#scores.forgetPlayer()
-    this.#input.value = ''
     const { notRemoved, unlinked, removed } = this.#text
     this.#update({ note: !answer.ok ? notRemoved : answer.unlinked ? unlinked : removed })
   }

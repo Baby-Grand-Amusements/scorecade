@@ -9,16 +9,18 @@ export const css = `
   color: var(--score-text, #1c1c1f); background: var(--score-surface, #fff);
   border: 1px solid var(--score-line, #d8d8df); border-radius: var(--score-radius, 8px);
 }
-.empty { padding: 0; border: 0; background: none }
+/* Whatever a game does to the frame. Not its height, which may be on its way here. */
+.empty { margin: 0 !important; padding: 0 !important; min-height: 0 !important; border: 0 !important; background: none !important; box-shadow: none !important }
 .head, .line, .links { display: flex; flex-wrap: wrap; align-items: center; gap: calc(var(--score-gap, 12px) / 2) }
-.rows { display: grid; transition: opacity .15s }
-.rows > * { grid-area: 1 / 1; min-width: 0 }
+.rows, .note { display: grid }
+.rows > *, .note > * { grid-area: 1 / 1; min-width: 0 }
+.rows, .main { transition: opacity .15s }
 .rows > p { place-self: center; text-align: center }
 /* Old rows dim, and waiting is mentioned, only if the answer is slow. A quick one just appears. */
 .stale { opacity: .4; transition: opacity .2s .15s }
 .soon { animation: soon .2s .4s both }
 @keyframes soon { from { opacity: 0 } }
-.ghost { pointer-events: none }
+.ghost, .empty { pointer-events: none !important }
 .head { justify-content: space-between; margin-bottom: calc(var(--score-gap, 12px) / 2) }
 .title, .which, label, .me td { font-weight: 700 }
 .tabs { display: flex; flex-wrap: wrap }
@@ -28,10 +30,8 @@ form, .links, .sure, form > * + *, .sure > * + * { margin-top: calc(var(--score-
 .quiet, .you, th { color: var(--score-muted, #5b5b66) }
 .small, .you { font-size: .85em }
 label { display: block }
-/* What is wrong with a name takes the place of the rule, so that nothing moves. */
-.note { display: grid }
-.note > * { grid-area: 1 / 1 }
-:not(:empty) + #rule { visibility: hidden }
+/* What is wrong with a name takes the place of the rule, and there is room for all it may say, so nothing moves. */
+:not(:empty) + #rule, .spare { visibility: hidden }
 button, input { font: inherit; letter-spacing: inherit; border-radius: calc(var(--score-radius, 8px) * .75) }
 button { cursor: pointer; touch-action: manipulation }
 input {
@@ -39,7 +39,6 @@ input {
   color: var(--score-text, #1c1c1f); background: var(--score-surface, #fff); border: 1px solid var(--score-muted, #5b5b66);
 }
 .main { padding: .4em 1em; border: 1px solid transparent; color: var(--score-on-accent, #fff); background: var(--score-accent, #1a56c4) }
-.main { transition: opacity .15s }
 .main[aria-disabled=true] { opacity: .6; transition-delay: .15s }
 .link, .tab { padding: .3em .5em; border: 0; background: none; color: var(--score-accent, #1a56c4) }
 .link { padding: .3em 0; text-decoration: underline }
@@ -60,7 +59,6 @@ td:first-child { width: 1%; color: var(--score-muted, #5b5b66); text-align: righ
 td:nth-child(2) { overflow-wrap: anywhere }
 td:last-child { text-align: right }
 .apart td { border-top: 2px dashed var(--score-muted, #5b5b66) }
-.spare { visibility: hidden }
 .spare td { border-color: transparent }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
 @media (prefers-reduced-motion: reduce) {
