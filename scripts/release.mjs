@@ -44,6 +44,12 @@ export function problems(list, { changelog, tag }) {
   return found
 }
 
+/**
+ * The files of a package that are neither in git nor built from what is. Git ignores a token, a state file or a local
+ * database, so "everything is committed" says nothing about them, and packing would take them along.
+ */
+export const strays = (packed, inGit) => packed.filter((file) => !inGit.includes(file) && !/^dist\/.+\.(js|d\.ts)$/.test(file))
+
 class Stop extends Error {}
 const say = (command, ...words) => execFileSync(command, words, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }).trim()
 
@@ -56,8 +62,18 @@ function pack(folder, tag) {
   return NAMES.map((name, index) => {
     const file = join(folder, `${index + 1}-${folderOf(name)}.tgz`)
     say('pnpm', '--filter', name, 'pack', '--out', file)
+    check(name, file)
     return file
   })
+}
+
+function check(name, file) {
+  const packed = say('tar', '-tzf', file).split('\n').map((path) => path.replace(/^package\//, ''))
+  const inGit = say('git', 'ls-tree', '-r', '--name-only', `HEAD:packages/${folderOf(name)}`).split('\n')
+  const found = strays(packed, inGit)
+  if (found.length === 0) return
+  rmSync(file)
+  throw new Stop(`${name} would have files in it that aren’t in git. Move them out of packages/${folderOf(name)} first:\n${found.map((path) => `  ${path}`).join('\n')}`)
 }
 
 const isOnNpm = (name, version) => spawnSync('npm', ['view', `${name}@${version}`, 'version'], { encoding: 'utf8' }).stdout.trim() === version

@@ -72,7 +72,7 @@ In the Cloudflare dashboard, under **My Profile → API Tokens**, make a custom 
 
 ### 2. Fill in `.env`
 
-Copy `.env.example` to `.env`. Git ignores it, because the token can change everything the service has.
+Copy `.env.example` to `.env`. Git ignores it, because it holds the token. That token can change every Worker and every D1 database in your account, not only the scores. So give it an end date, and if the account has other things you care about, use a separate one for your scores.
 
 | Setting | |
 |---|---|
