@@ -2,6 +2,12 @@
 
 All three packages have the same version and are released together. Until 0.1.0, any beta can change how something is used. Whatever you have to change in your game is listed here under **To change**.
 
+## Next
+
+**To change:** nothing has to. If you gave a close button a `z-index` because of this, it can go, unless the button is above your content while the scores are beside it.
+
+- **Fixed:** with `no-scores`, or before there are any scores, the panel covered a close button in the corner of its dialog. It was still there to see, but on a phone held sideways hardly any of it could be pressed.
+
 ## 0.1.0-beta.5
 
 The results screen now keeps completely still. All of this came from adding Scorecade to eight games, four of them from one game jam.

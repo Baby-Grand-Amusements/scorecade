@@ -943,6 +943,26 @@ test('with only the game’s own content, that has the whole width in every layo
   }
 })
 
+test('a close button in the corner of the dialog is never covered', async (t) => {
+  // The way most games place one: before the panel, over the end of the first line.
+  const close = '<button id="close" style="position: absolute; top: 8px; right: 8px; width: 40px; height: 40px">X</button>'
+  for (const attributes of ['', 'no-scores', 'game="not-made-yet"']) {
+    const { page, play, open, panel } = await setup(t, { body: `<dialog>${close}<score-panel ${attributes}>${OWN}</score-panel></dialog>` })
+    await play({ points: 500 })
+    await open()
+    for (const layout of ['auto', 'side', 'stack']) {
+      await panel.evaluate((element, layout) => element.setAttribute('layout', layout), layout)
+      const covered = await page.evaluate(() => {
+        const button = document.querySelector('#close')!
+        const { left, right, top, bottom } = button.getBoundingClientRect()
+        return [[left + 4, top + 4], [right - 4, top + 4], [left + 4, bottom - 4], [right - 4, bottom - 4]]
+          .filter(([x, y]) => document.elementFromPoint(x!, y!) !== button).length
+      })
+      assert.equal(covered, 0, `${attributes || 'with scores'}, ${layout}`)
+    }
+  }
+})
+
 test('on a short, wide screen the scores scroll and the game’s own content stays in view', async (t) => {
   const { page, play, open } = await setup(t, { viewport: { width: 800, height: 300 } })
   await play({ points: 500 })

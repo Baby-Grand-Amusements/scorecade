@@ -116,7 +116,7 @@ If you wait for `finish`, as above, the panel is complete the moment you show it
 | `board` | Shows only this board. Otherwise there is a tab for each, and it opens on the first one you named in `finish` |
 | `period` | `today`, `week` or `all` |
 | `rows` | How many players to show. 5 unless you say so. A player further down gets a row of their own below them |
-| `layout` | Where the scores go: `side` puts them beside your content, `stack` below it. Otherwise beside it when the panel is at least 560 pixels wide, or more if the letters are bigger than usual |
+| `layout` | Where the scores go: `side` puts them beside your content, `stack` below it. Otherwise beside it when the panel is at least 560 pixels wide, or more if the letters are bigger than usual. Beside the scores, your content stays in view while they scroll, so a close button in the corner above your content needs `z-index: 1` |
 | `no-scores` | Shows only your own content, for a dialog that is also your pause or help screen, or comes between two levels. Add and remove it as you like |
 | `game` | Which game, if the page has more than one |
 
