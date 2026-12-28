@@ -57,11 +57,19 @@ async function record(page: Page): Promise<() => Promise<Seen[]>> {
     const { port1, port2 } = new MessageChannel()
     const shows = (element: Element | null | undefined): boolean =>
       Boolean(element && element.getClientRects().length > 0 && getComputedStyle(element).visibility === 'visible')
+    // The message can come after the page has gone on, and opened the panel for the next frame. The panel only
+    // finds its height while that frame is made, as this does, so what it is before then is never painted.
+    let painted = false
+    const rendered = () => (document.querySelector('score-panel')?.getClientRects().length ?? 0) > 0
+    const making = new ResizeObserver(() => { painted = rendered() })
+    const dot = document.createElement('i') // something to observe that never changes size
+    dot.style.cssText = 'position: fixed; width: 1px; height: 1px; visibility: hidden'
+    document.body.append(dot)
     port1.onmessage = () => {
-      if ((window as any).seen !== seen) return
+      if ((window as any).seen !== seen) return dot.remove()
       requestAnimationFrame(frame)
       const panel = document.querySelector('score-panel')
-      if (!panel) return
+      if (!panel || (rendered() && !painted)) return
       const box = (panel.closest('dialog') ?? panel).getBoundingClientRect()
       const entry = panel.shadowRoot?.querySelector('score-entry')
       const board = panel.shadowRoot?.querySelector('score-board')
@@ -81,7 +89,11 @@ async function record(page: Page): Promise<() => Promise<Seen[]>> {
         moving: [panel, entry, board].reduce((sum, element) => sum + (element?.shadowRoot?.getAnimations().length ?? 0), 0)
       })
     }
-    const frame = () => port2.postMessage('') // answered once this frame has been painted
+    const frame = () => {
+      making.disconnect()
+      making.observe(dot) // told once, before this frame is painted
+      port2.postMessage('') // answered once it has been
+    }
     frame()
   })
   return () => page.evaluate(() => {
@@ -119,6 +131,22 @@ test('shown after finish, everything is there in the first frame, for a first ro
   const second = await round(900)
   assert.deepEqual([second.says, second.rows], ["You're #1 today. New best!", '1Ann you900'])
   assert.deepEqual([second.width, second.height], [first.width, first.height])
+})
+
+test('opened at any moment, also right after a frame, it is complete the first time it is painted', async (t) => {
+  const { page } = await setup(t)
+  const stop = await record(page)
+  await page.evaluate(async () => {
+    await (window as any).play({ points: 500 })
+    const { port1, port2 } = new MessageChannel()
+    port1.onmessage = () => document.querySelector('dialog')!.showModal()
+    // Asked for during a frame, this comes first in the next one, so the dialog opens before that frame is noted.
+    requestAnimationFrame(() => requestAnimationFrame(() => port2.postMessage('')))
+  })
+  await page.waitForTimeout(300)
+  const frames = (await stop()).filter(({ visible }) => visible)
+  assert.ok(frames.length > 0)
+  assert.equal(sizes(frames).length, 1, String(sizes(frames)))
 })
 
 test('shown before finish, nothing is seen or can be pressed until all of it is ready', async (t) => {
