@@ -104,7 +104,8 @@ test('the README’s quick start works as it is written', async (t) => {
 test('so does its version without a build step', async (t) => {
   const [html, script] = blocksIn('html')
   const address = /src="(https:[^"]+)"/.exec(script!)![1]!
-  assert.match(address, /^https:\/\/cdn\.jsdelivr\.net\/npm\/scorecade@0\.1\/dist\/scorecade\.js$/)
+  const { version } = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'))
+  assert.equal(address, `https://cdn.jsdelivr.net/npm/scorecade@${version}/dist/scorecade.js`)
   const page = await open(t, lab.page(`<!doctype html><title>Game</title>${html}<script>${GAME}</script>
     ${script!.replace('…', 'let run = scores.start()\n run.finish({ score: points }).then(showResults)')}`), {
     prepare: (page) => page.route(address, (route) => route.fulfill({ contentType: 'text/javascript', body: readFileSync(plain) }))
