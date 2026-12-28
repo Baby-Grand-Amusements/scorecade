@@ -92,7 +92,7 @@ test('an address that isn’t one, or a storage as well, throws at once', async 
   fakeService(t)
   for (const url of ['', 'scores.example', '/api/scores', 'ftp://scores.example', 'https://', 'javascript:alert(1)', 5, null])
     await assert.rejects(open({ url }), /Scorecade: url needs the whole address of your service, such as 'https:\/\/scores\.example\.com'/, String(url))
-  await assert.rejects(open({ storage: { save() {}, top: () => [] } }), /url and storage both say where scores go\. Use one of them/)
+  await assert.rejects(open({ storage: { save() {}, top: () => [] } }), /use url or storage, not both/)
 })
 
 test('games on one service share their players, and games on two don’t', async (t) => {

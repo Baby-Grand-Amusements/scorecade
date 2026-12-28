@@ -1,0 +1,4 @@
+# The secret, and your players.
+.env
+*.db*
+node_modules/

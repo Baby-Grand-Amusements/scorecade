@@ -6,7 +6,7 @@ Shared scoreboards for your browser games, on your own Cloudflare account. This 
 - A small game fits in Cloudflare's free plan.
 - You don't need a domain.
 
-> **Not on npm yet.** The commands below will work once the first version is released.
+> **This is a beta.** Details can still change before 0.1.0. The [changelog](https://github.com/dills122/scorecade/blob/main/CHANGELOG.md) says what did.
 
 ## Quick start
 
@@ -72,7 +72,7 @@ In the Cloudflare dashboard, under **My Profile → API Tokens**, make a custom 
 
 ### 2. Fill in `.env`
 
-Copy `.env.example` to `.env`. Git ignores it, because the token can change everything the service has.
+Copy `.env.example` to `.env`. Git ignores it, because it holds the token. That token can change every Worker and every D1 database in your account, not only the scores. So give it an end date, and if the account has other things you care about, use a separate one for your scores.
 
 | Setting | |
 |---|---|

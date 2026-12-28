@@ -11,7 +11,7 @@ import { init } from './init.ts'
 import { openProject } from './project.ts'
 import type { Tables } from './tables.ts'
 
-const USAGE = `Usage: scorecade-cloudflare <command>
+const USAGE = `Usage: npx @scorecade/cloudflare <command>
 
   init [folder]             make a project for your scores, in scores/ unless you name a folder
   dev [port]                run the service on this computer, at port 8787 unless you name another

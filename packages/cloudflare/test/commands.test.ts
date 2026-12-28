@@ -236,7 +236,7 @@ test('init says what to do next, and goes where it is told', async (t) => {
 test('wrong use is explained, and ends with 1', async (t) => {
   const { folder } = await project(t)
   const wrong: [string[], RegExp][] = [
-    [[], /^Usage: scorecade-cloudflare <command>/],
+    [[], /^Usage: npx @scorecade\/cloudflare <command>/],
     [['launch'], /^There is no command called "launch"\.\n\nUsage/],
     [['constructor'], /^There is no command called "constructor"/],
     [['deploy', 'now'], /^"now" means nothing to deploy\.\n\nUsage/],
