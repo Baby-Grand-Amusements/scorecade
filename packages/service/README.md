@@ -1,6 +1,6 @@
 # Scorecade's scoring service
 
-Shared scoreboards for browser games, on your own server and your own database. It goes with [`scorecade`](https://github.com/dills122/scorecade/tree/main/packages/scorecade), which puts the results on the page.
+Shared scoreboards for browser games, on your own server and your own database. It goes with [`scorecade`](https://github.com/dills122/scorecade/tree/main/packages/scorecade), which puts the results on the page. On Cloudflare, [`@scorecade/cloudflare`](https://github.com/dills122/scorecade/tree/main/packages/cloudflare) sets all of this up for you.
 
 - One function, from a web request to a response. It runs on Node.js, Bun, Deno and Cloudflare, by itself or inside a site you already have.
 - Scores are kept in a SQLite file, or in any database you connect.
@@ -118,14 +118,15 @@ The service knows when each run began, so nobody can claim a longer one. A time 
 | | Good for |
 |---|---|
 | `sqliteStore(db)` | A server with its own disk. Give it an open database from `node:sqlite` or `bun:sqlite`. `':memory:'` keeps scores until the server stops |
-| `sqlStore(database)` | [Another database that speaks SQLite's SQL](#another-sql-database), such as Cloudflare D1 |
+| `d1Store(db)` | Cloudflare D1. It comes with [`@scorecade/cloudflare`](https://github.com/dills122/scorecade/tree/main/packages/cloudflare) |
+| `sqlStore(database)` | [Another database that speaks SQLite's SQL](#another-sql-database) |
 | Your own | [Anything else](#your-own-store) |
 
 `sqliteStore` makes its own tables, and brings an older file up to date. Give it a file of its own, not one that your site already uses. Several programs can use the file at once. To back it up while the service runs, use `VACUUM INTO 'copy.db'`. Copying the file itself can miss the newest scores.
 
 ### Another SQL database
 
-`sqlStore` does the work. It only needs a way to run a list of statements, all of them or none. This is Cloudflare D1:
+`sqlStore` does the work. It only needs a way to run a list of statements, all of them or none. This is how it is done for Cloudflare D1:
 
 ```js
 import { sqlStore } from '@scorecade/service/sql'
@@ -236,6 +237,7 @@ process.exitCode = await moderate(process.argv.slice(2), { config, store, confir
 | `hide <run id>` | Takes one run off every board, and brings back the player's best before it |
 | `rename <player id> <name>` | Gives a player another name |
 | `block <player id>`, `unblock <player id>` | Hides a player and everything they post, or shows them again |
+| `delete <player id>` | Deletes a player and everything stored about them, for good. For someone who asks you to, and can't do it from the browser they started in |
 
 A change shows what it will do and asks first. Hidden and blocked players still see their own scores, so nothing tells them. A player is flagged when their connection already made eight new players that day.
 
