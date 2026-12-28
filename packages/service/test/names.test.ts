@@ -20,7 +20,7 @@ test('names', async () => {
 })
 
 test('names that sound official are refused as whole names only', async () => {
-  assert.deepEqual(await passing(['admin', 'Admin', 'ad min', 'MODERATOR', 'mod', '_mod_', 'Adm1n', 'The Admin', 'administrator', 'owner', 'staff', 'Official'], true), [])
+  assert.deepEqual(await passing(['admin', 'Admin', 'ad min', 'MODERATOR', 'mod', '_mod_', 'Adm1n', 'The Admin', 'Th3 Admin', 'th3adm1n', 'administrator', 'owner', 'staff', 'Official'], true), [])
   assert.deepEqual(await passing(['modest', 'Admiral', 'Theodora', 'Downer', 'dills122'], false), [])
 })
 
