@@ -19,7 +19,7 @@ In a pull request:
 
 npm can only connect a package to GitHub once the package exists. So the first release comes from the owner's computer.
 
-You need an account on [npmjs.com](https://www.npmjs.com) with two-factor sign-in, and the free organization called `scorecade`, which holds the two names that start with `@scorecade/`.
+You need an account on [npmjs.com](https://www.npmjs.com) with two-factor sign-in, and the free organization called `scorecade`, which holds the two names that start with `@scorecade/`. npm shows the account's email address to everyone, so use one that may be public.
 
 ```bash
 git switch main && git pull
@@ -27,7 +27,7 @@ npm login
 pnpm release
 ```
 
-The last command stops if anything isn't committed or isn't the newest `main`. It builds the packages, says what it is about to publish, and asks you to type the version. npm then asks for your second factor. If it stops halfway, run it again: it skips what is already there.
+The last command stops if anything isn't committed or isn't the newest `main`. It also stops if a package would have a file in it that isn't in git, such as a token. It builds the packages, says what it is about to publish, and asks you to type the version. npm then asks for your second factor. If it stops halfway, run it again: it skips what is already there.
 
 ## Connect GitHub
 

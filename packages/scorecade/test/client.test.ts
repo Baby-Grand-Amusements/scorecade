@@ -136,7 +136,7 @@ test('a storage that keeps failing is mentioned once in the console, with its er
   backend.override = (name) => (name === 'save' ? offline() : undefined)
   await play(scores)
   assert.equal(warned.length, 2)
-  assert.ok(!warned.join().includes(playersIn({ getItem: () => localStorage.getItem('scorecade:v1:demo:players') } as any).list[0].key))
+  assert.ok(!warned.join().includes(playersIn({ getItem: () => localStorage.getItem('scorecade:v1:demo/storage:players') } as any).list[0].key))
 })
 
 test('finish waits for whatever is about to show the results, and lets go after 0.8 seconds', async (t) => {
@@ -553,7 +553,31 @@ test('games on one host keep their players, scores and keys apart, unless savedA
   await play(mine)
   const second = await page({ game: 'two', savedAs: 'my-games' })
   assert.deepEqual([second.player?.name, second.best('points')], ['Bob', null])
-  assert.ok(savedNames(local).every((name) => name.startsWith('scorecade:v1:demo:') || name.startsWith('my-games:')), savedNames(local).join())
+  assert.ok(savedNames(local).every((name) => name.startsWith('scorecade:v1:demo/storage:') || name.startsWith('my-games:')), savedNames(local).join())
+})
+
+test('a name that was given for this device only is not sent to a server that the game gets later', async () => {
+  const local = fakeStorage()
+  const before = await openPage({ local })
+  await before.setName('Ann')
+  assert.equal((await play(before)).status, 'saved')
+
+  const backend = fakeBackend()
+  const after = await openPage({ local, storage: backend.storage })
+  assert.deepEqual([after.player, after.players], [null, []])
+  assert.equal((await play(after)).status, 'needs-name')
+  assert.doesNotMatch(JSON.stringify(backend.calls), /Ann/)
+
+  // A storage of your own that also keeps names on this device knows them.
+  assert.equal((await openPage({ local, storage: { ...backend.storage, onDevice: true } })).player?.name, 'Ann')
+})
+
+test('a name that is no text doesn’t stop a board from being shown', async () => {
+  const { backend, scores } = await setup()
+  const names = [Object.create(null), { toString: 1 }, ['Ann'], null, undefined, 7, 'Bob']
+  backend.rows = names.map((name, index) => ({ id: String(index), name: name as string, value: 100 - index }))
+  backend.override = (call) => (call === 'top' ? backend.rows : undefined)
+  assert.deepEqual((await scores.top('points')).rows.map(({ name }) => name), ['?', '?', '?', '?', '?', '7', 'Bob'])
 })
 
 test('two of your games that share a player on this device still have their own boards', async () => {

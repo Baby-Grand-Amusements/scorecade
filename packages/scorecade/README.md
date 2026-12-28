@@ -228,7 +228,7 @@ const scores = createScores({
 - **If the service can't be reached,** the game plays as always. Runs that began while it was there are kept on the device and sent on a later visit, for up to a day.
 - **All games with the same `url` share their players,** so nobody has to choose a name twice on one site. If the service moves, add `savedAs: 'scorecade:v1:https://scores.example.com'` with its old address, and players stay who they are.
 
-Moving from browser scores to a service changes nothing else in your game. Scores that are already on a device stay there and stop showing.
+Moving from browser scores to a service changes nothing else in your game. Scores that are already on a device stay there and stop showing. Players are asked for a name again, because the first one was given for their device only.
 
 ### With a server of your own
 
@@ -265,6 +265,7 @@ const scores = createScores({
 - **When one of them fails,** the run is kept on the device and tried again on later visits, for up to a day. `run.id` stays the same, so your server can tell a repeat. `run.at` is when it ended, which can be days ago if the player has only now chosen a name.
 - **To say something more exact,** throw a `ScoreError`: `refused` (never try this run again), `name-refused`, `unknown-player` (ask for a name again) or `slow-down`.
 - **`player.id` is public** and shows on boards. **`player.key` is a secret** that proves it is the same browser. Send it only to your own server, never in an address, and store only a hash of it.
+- **Tie the id to the key.** Remember which key an id first came with, and refuse that id with any other key. Otherwise anyone can post as a player they see on a board.
 - **Check what arrives.** The score comes from the player's browser, so a determined person can send any number.
 
 You can add more, one at a time:
@@ -283,7 +284,7 @@ If your server can answer the same requests as `@scorecade/service`, described i
 ## Good to know
 
 - **Names** are 2 to 16 letters from A to Z, with spaces, `-`, `_` and up to 6 numbers. The browser's own scores have no filter for rude ones, so `rename` is the place to refuse them.
-- **Several of your games can share their players:** give each the same `savedAs`, such as `savedAs: 'my-studio'`. Without that or a `url`, games with different ids keep to themselves.
+- **Several of your games can share their players:** give each the same `savedAs`, such as `savedAs: 'my-studio'`. Without that or a `url`, games with different ids keep to themselves. If those games had only browser scores and now get a server, choose a new `savedAs`: the names so far were given for the device only.
 - **On hosts where many people's games share one address,** such as itch.io, those games can read each other's saved data, including `player.key`.
 - **If the browser blocks saving,** scores last until the page closes.
 - **Browsers** from 2023 on.

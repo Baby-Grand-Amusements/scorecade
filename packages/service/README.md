@@ -63,6 +63,8 @@ const scores = createScores({
 })
 ```
 
+**Keep `.env` and `scores.db` private:** the secret is in one and your players are in the other. Add both to `.gitignore`, and keep them out of any folder that your website serves.
+
 With `--dev`, pages on `localhost` may use the service and errors are logged in full. Leave it out on your real server.
 
 [examples/node](https://github.com/dills122/scorecade/tree/main/examples/node) has all of this, and the commands for [moderation](#moderation).
@@ -71,7 +73,8 @@ With `--dev`, pages on `localhost` may use the service and errors are logged in 
 
 1. **Give the service an `https` address.** A game on an `https` page can't use one without it. Usually a host does this for you, or a proxy such as nginx in front of the service.
 2. **Tell it which header has the visitor's address,** because every request now comes from that proxy: see [the visitor's address](#the-visitors-address). Until you do, boards can be read and nothing can be saved.
-3. **Put your game's address in `sites`,** and leave out `--dev`.
+3. **Let nobody around the proxy.** If it runs on the same computer, listen with `.listen(8787, '127.0.0.1')`. Otherwise visitors can reach port 8787 directly and write that header themselves.
+4. **Put your game's address in `sites`,** and leave out `--dev`.
 
 When you add a game or a board later, update the service first and the game after it. Scores for a board that the service doesn't know yet wait on the player's device, for up to a day.
 
@@ -198,10 +201,10 @@ Use the header your host sets instead:
 | Your own nginx | `X-Real-IP`, with `proxy_set_header X-Real-IP $remote_addr;` |
 
 ```js
-createServer(nodeHandler(service, { address: (request) => request.headers['x-real-ip'] })).listen(8787)
+createServer(nodeHandler(service, { address: (request) => request.headers['x-real-ip'] })).listen(8787, '127.0.0.1')
 ```
 
-**Only use a header that your host always sets itself.** Visitors can send any header they like. If nothing in front of your server replaces it, they can pretend to be someone new with every request, and the limits do nothing. Don't pass on the whole of `X-Forwarded-For`: it can be a list, and its first entry is often whatever the visitor wrote.
+**Only use a header that your host always sets itself.** Visitors can send any header they like. If nothing in front of your server replaces it, they can pretend to be someone new with every request, and the limits do nothing. The same goes for a proxy they can get around, so `'127.0.0.1'` above lets only this computer in. Don't pass on the whole of `X-Forwarded-For`: it can be a list, and its first entry is often whatever the visitor wrote.
 
 ### More than one server
 
@@ -241,12 +244,17 @@ process.exitCode = await moderate(process.argv.slice(2), { config, store, confir
 
 A change shows what it will do and asks first. Hidden and blocked players still see their own scores, so nothing tells them. A player is flagged when their connection already made eight new players that day.
 
+There are no accounts, so some of this can be undone by a stubborn player:
+
+- **After `rename`** they can choose the old name again. Add it to `reservedNames` and nobody can.
+- **After `block`** they can start again as a new player, by clearing their browser or with "Remove my scores". Block that one too.
+
 ## Good to know
 
 - **Turning a board around** needs a new `season`. If you change `better` without one, scores from before keep the order they had.
 - **Keep the secret out of your code.** It proves that runs were started here. If it leaks, replace it. Runs being played at that moment don't count, and players who cleared their browser before then aren't recognized by their name. Everything else goes on.
 - **A run counts for a day** after it began, and once.
-- **Someone who cleared their browser** gets their scores back by choosing the same name on the same network, browser and system within 30 days. So someone on the same school or home network can post under a name they saw on a board. They can't rename or remove that player.
+- **Someone who cleared their browser** gets their scores back by choosing the same name on the same network, browser and system within 30 days. So someone on the same network can post under a name they saw on a board. That can be a school or a home, and also many customers of one mobile provider. They can't rename or remove that player.
 - **Call `cleanup()` once a day.** What it deletes is in [what is stored](https://github.com/dills122/scorecade/blob/main/docs/privacy.md), to adapt for your own players.
 - **Every request** is described in the [API](https://github.com/dills122/scorecade/blob/main/docs/api.md), for writing a service of your own that `url` can use.
 

@@ -51,7 +51,7 @@ test('a storage that is down: the scores are napping, and the personal best stil
   const { page, play, board, status, input } = await setup(t, {
     expected: DOWN,
     script: `
-      localStorage.setItem('scorecade:v1:demo:best:demo/points@1', '1234')
+      localStorage.setItem('scorecade:v1:demo/storage:best:demo/points@1', '1234')
       lab.down = true
       window.scores = createScores({ game: 'demo', storage: { ...lab.storage, start: lab.storage.save }, boards: { points: { name: 'Points' } } })`
   })

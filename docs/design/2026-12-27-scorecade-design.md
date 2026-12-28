@@ -222,7 +222,8 @@ The default. It behaves like one arcade cabinet: everyone who plays on this brow
 | Scores go to | Saved under | |
 |---|---|---|
 | A service | The service's address | Games that share a service share a player |
-| Your own storage, or this browser | The game's name | A player's key never reaches someone else's server |
+| This browser | The game's name | |
+| Your own storage | The game's name and `/storage` | A name that was given for the device only never reaches a server |
 
 A `savedAs` option sets the name instead, so that several games can share a player, or a service can move to a new address. That another game on the same host could still read a player's key is a known limit, and the docs say so.
 

@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
-import { NAMES, npmTag, packages, problems } from '../scripts/release.mjs'
+import { NAMES, npmTag, packages, problems, strays } from '../scripts/release.mjs'
 
 const run = promisify(execFile)
 const root = fileURLToPath(new URL('..', import.meta.url))
@@ -58,6 +58,17 @@ test('every README says that this is a beta for as long as it is one', async () 
     assert.equal(/^> \*\*This is a beta\.\*\*/m.test(text), version.includes('-'), path)
     assert.doesNotMatch(text, /not (on npm|released) yet/i, path)
   }
+})
+
+// Git ignores a token or a state file in the template, so "everything is committed" doesn't notice one. npm's packer
+// would still take it.
+test('a file that isn’t in git never gets into a package', () => {
+  const inGit = ['package.json', 'README.md', 'LICENSE', 'src/cli.ts', 'template/env.example', 'template/infra/main.tf']
+  const packed = ['package.json', 'README.md', 'LICENSE', 'dist/cli.js', 'dist/types/index.d.ts', 'template/env.example', 'template/infra/main.tf']
+  assert.deepEqual(strays(packed, inGit), [])
+  const secret = ['template/.env', 'template/.env.local', 'template/.local/scores.sqlite', 'template/infra/terraform.tfstate',
+    'template/infra/mine.auto.tfvars', 'template/infra/.terraform/providers/x', 'template/notes.txt', 'dist/.env', 'dist/cli.js.map']
+  assert.deepEqual(strays([...packed, ...secret], inGit), secret)
 })
 
 const folders = []

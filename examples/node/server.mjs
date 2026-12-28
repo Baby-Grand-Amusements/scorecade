@@ -14,6 +14,7 @@ const service = createService({ config, store, dev, secret: process.env.SCORES_S
 
 // Behind a proxy or on a host, the visitor's address is in a header, and nothing is saved until you say which:
 // nodeHandler(service, { address: (request) => request.headers['x-real-ip'] })
+// Then also listen with .listen(port, '127.0.0.1', …), so that nobody gets around the proxy and writes that header.
 createServer(nodeHandler(service)).listen(port, () => console.log(`Scores at http://localhost:${port}`))
 
 const cleanUp = () => service.cleanup().catch(console.error)

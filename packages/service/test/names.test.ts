@@ -24,6 +24,13 @@ test('names that sound official are refused as whole names only', async () => {
   assert.deepEqual(await passing(['modest', 'Admiral', 'Theodora', 'Downer', 'dills122'], false), [])
 })
 
+test('names that only look official are refused too', async () => {
+  // A small L for an I, a capital i for an l, more than one, numbered, and with another word beside it.
+  const posing = ['ADMlN', 'OfficiaI', 'Admins', 'Mods', 'Admin1', 'mod 42', 'Site Admin', 'Mod Team', 'Game-Staff', 'Support Team', 'The Official 1']
+  assert.deepEqual(await passing(posing, true), [])
+  assert.deepEqual(await passing(['Modern Cat', 'Admiral 7', 'Staffan', 'Cat Owner', 'Solar System', 'Milo', 'Model T', 'Commodore 64'], false), [])
+})
+
 test('reservedNames adds to those, however they are written', async () => {
   const more = { reservedNames: ['Shwimp Dev', 'dills122'] }
   for (const name of ['shwimpdev', 'SHWIMP_DEV', 'The Shwimp Dev', 'Dills122', 'admin']) assert.equal(await allowed(name, more), false, name)
@@ -32,6 +39,11 @@ test('reservedNames adds to those, however they are written', async () => {
 
 test('rude names are refused, however they are disguised', async () => {
   assert.deepEqual(await passing(list('refused-names'), true), [])
+})
+
+test('letters around a rude name, or each letter twice, don’t hide it', async () => {
+  assert.deepEqual(await passing(['xxnoncexx', 'xnoncex', 'nonce123', 'XxStfuxX', 'nnoonnccee', 'xXpedo99'], true), [])
+  assert.deepEqual(await passing(['Alex', 'Max 99', 'xXFoxXx', 'Ajax', 'Aabbcc', 'Therapist', 'Dixxon 12'], false), [])
 })
 
 test('everyday names are not mistaken for rude ones', async () => {

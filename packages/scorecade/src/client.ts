@@ -104,6 +104,7 @@ type Answer<T> = { ok: true; value: T } | { ok: false; error: ReturnType<typeof 
 
 const isRanked = (value: unknown) => isObject(value) && Number.isSafeInteger(value.rank) && Number.isSafeInteger(value.value)
 // Some servers number their players.
+const nameOf = (name: unknown) => (['string', 'number'].includes(typeof name) ? String(name) : '?')
 const isRow = (row: unknown) => isObject(row) && ['string', 'number'].includes(typeof row.id) && Number.isSafeInteger(row.value)
 
 // Gives something time to finish, but never more than players would notice.
@@ -138,7 +139,9 @@ export function readOptions(options: unknown) {
     game,
     boards: readBoards(options.boards),
     storage: address ? serviceStorage(address) : (storage as ScoreStorage | undefined),
-    savedAs: (savedAs as string | undefined) ?? `scorecade:v1:${address ?? game}`,
+    // A name that was given for this device only must not reach a server that the game gets later. So those
+    // are kept apart, and the player is asked again.
+    savedAs: (savedAs as string | undefined) ?? `scorecade:v1:${address ?? (storage && !(storage as ScoreStorage).onDevice ? `${game}/storage` : game)}`,
     text: readText(options.text)
   }
 }
@@ -512,7 +515,7 @@ export function createClient({ game, boards, storage: given, savedAs, text }: Re
       warn('storage.top gave rows without an id, or without a whole number as value.')
     }
     const rows = good.slice(0, most)
-      .map(({ id, name, value }, index): BoardRow => ({ rank: index + 1, id: String(id), name: String(name ?? '?'), value, tag: tagOf(id) }))
+      .map(({ id, name, value }, index): BoardRow => ({ rank: index + 1, id: String(id), name: nameOf(name), value, tag: tagOf(id) }))
     const row = rows.find((entry) => entry.id === player?.id) ?? (mine?.ok ? mine.value : null)
     return { rows, me: row ? { rank: row.rank, value: row.value } : null, offline: false, sure: !mine || mine.ok }
   }
