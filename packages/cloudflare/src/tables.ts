@@ -13,19 +13,23 @@ export interface Tables {
 const NAMES = ['0001_start.sql', '0002_earlier_bests.sql']
 export const CHANGES = MIGRATIONS.map((sql, index) => ({ name: NAMES[index]!, sql }))
 
-/** The changes that this database still needs. */
-export async function missingTables({ query }: Tables): Promise<string[]> {
+/** The changes that this database still needs, and those that a later version of this package made. */
+export async function readTables({ query }: Tables): Promise<{ missing: string[]; later: string[] }> {
   const read = async (sql: string) => (await query([{ sql, values: [] }]))[0]!.map(({ name }) => name as string)
   const recorded = await read("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'd1_migrations'")
   const done = recorded.length ? await read('SELECT name FROM d1_migrations ORDER BY id') : []
-  const unknown = done.find((name) => !NAMES.includes(name))
-  if (unknown) throw new Error(`Scorecade: this database has a change that this version doesn't know, "${unknown}". Update @scorecade/cloudflare, and check that the database isn't used for anything else.`)
-  return NAMES.filter((name) => !done.includes(name))
+  const missing = NAMES.filter((name) => !done.includes(name))
+  const later = done.filter((name) => !NAMES.includes(name))
+  // Changes never take anything away, so an older version works with what a later one made. But those are
+  // made in order, so with a gap they aren't ours.
+  if (later.length > 0 && missing.length > 0)
+    throw new Error(`Scorecade: this database has a change that this version doesn't know, "${later[0]}". Update @scorecade/cloudflare, and check that the database isn't used for anything else.`)
+  return { missing, later }
 }
 
 /** Brings the tables up to date, and gives the changes that were made. */
 export async function makeTables(database: Tables): Promise<string[]> {
-  const missing = await missingTables(database)
+  const { missing } = await readTables(database)
   if (missing.length)
     await database.script('CREATE TABLE IF NOT EXISTS d1_migrations (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE, applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL);')
   for (const { name, sql } of CHANGES) if (missing.includes(name)) await database.script(`${sql.trim()}\nINSERT INTO d1_migrations (name) VALUES ('${name}');`)

@@ -52,10 +52,11 @@ test('visitors are told apart by the address that Cloudflare gives', async (t) =
 
 test('Cloudflare’s limiter slows down a player who sends too much', async (t) => {
   const { name } = await start(t)
+  // It counts by the minute, so this must not start just before a new one.
+  while (Date.now() % 60_000 > 50_000) await new Promise((resolve) => setTimeout(resolve, 250))
   const answers: number[] = []
   for (let i = 0; i < 14; i++) answers.push((await name(1, 'Ann')).status)
-  // A new minute may begin halfway.
-  assert.ok(answers.slice(0, 12).every((status) => status === 200) && (answers.includes(429) || new Set(answers).size === 1), answers.join())
+  assert.deepEqual(answers, [...Array(12).fill(200), 429, 429])
   assert.equal((await name(2, 'Bob')).status, 200, 'someone else')
 })
 

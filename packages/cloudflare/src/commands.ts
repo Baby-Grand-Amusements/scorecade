@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { join } from 'node:path'
+import { resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { moderate } from '@scorecade/service/mod'
 import { sqlStore } from '@scorecade/service/sql'
@@ -14,11 +14,12 @@ import type { Tables } from './tables.ts'
 const USAGE = `Usage: scorecade-cloudflare <command>
 
   init [folder]             make a project for your scores, in scores/ unless you name a folder
-  dev [--port 8787]         run the service on this computer
+  dev [port]                run the service on this computer, at port 8787 unless you name another
   plan                      show what a deploy would change on Cloudflare
   deploy                    change it, and ask before each step
   check                     check the live service from the outside
-  mod <command> [--local]   take down scores and names, or list the commands for it`
+  mod <command>             take down scores and names, or list the commands for it
+  mod local <command>       the same for the scores of "dev"`
 
 // Something typed that can't be done. The usage is shown with it.
 class Misuse extends Error {}
@@ -55,19 +56,21 @@ export async function run(words: string[], options: Partial<Omit<Outside, 'print
 
   const commands: Record<string, () => Promise<number>> = {
     async init() {
-      const [to = 'scores', ...more] = given
-      nothingAfter(to.startsWith('-') ? [to] : more)
-      const { made, kept } = init(join(folder, to))
+      const [typed = 'scores', ...more] = given
+      nothingAfter(typed.startsWith('-') ? [typed] : more)
+      const to = typed.replace(/(?<=.)[/\\]+$/, '')
+      const { made, kept, extended } = init(resolve(folder, to))
+      const same = kept.filter((name) => !extended || name !== '.gitignore').sort()
       if (made.length === 0) print(`Everything was there already, so nothing changed in ${to}/.`)
-      else print(`Made in ${to}/:\n${made.sort().map((file) => `  ${to}/${file}`).join('\n')}${kept.length ? `\n\nLeft as they were: ${kept.sort().join(', ')}` : ''}`)
-      print(`\nNext, say which games and sites it is for in ${to}/scores.config.js. Then:\n\n  cd ${to}\n  npm install\n  npm run dev`)
+      else print(`Made in ${to}/:\n${made.sort().map((file) => `  ${to}/${file}`).join('\n')}${same.length ? `\n\nLeft as they were: ${same.join(', ')}` : ''}`)
+      if (extended) print(`\nYour ${to}/.gitignore stays, with the lines added that keep the token and the state file out of git.`)
+      print(`\nNext, say which games and sites it is for in ${to}/scores.config.js. Then:\n\n${to === '.' ? '' : `  cd ${to}\n`}  npm install\n  npm run dev`)
       return 0
     },
     async dev() {
-      const [flag, value, ...more] = given
-      if (flag !== undefined && flag !== '--port') nothingAfter(given)
-      const port = flag === undefined ? 8787 : Number(value)
-      if (!Number.isInteger(port) || port < 1 || port > 65_535) throw new Misuse('--port needs a number from 1 to 65535, as in: --port 8788')
+      const [typed = '8787', ...more] = given
+      const port = Number(typed)
+      if (!Number.isInteger(port) || port < 1 || port > 65_535) throw new Misuse(`"${typed}" isn't a port. It is a number from 1 to 65535, as in: npm run dev 8788`)
       nothingAfter(more)
       await dev(here(), { port, print })
       // Miniflare stops everything it started when this program exits. By itself it would also call
@@ -79,19 +82,23 @@ export async function run(words: string[], options: Partial<Omit<Outside, 'print
     deploy: simple(deploy),
     check: simple((project, outside) => check(project, outside)),
     async mod() {
-      const typed = given.filter((word) => word !== '--local')
+      // A word and not a flag, because npm keeps flags for itself without saying so.
+      if (given.includes('--local')) throw new Misuse('For the scores of "npm run dev", put "local" first, as in: npm run mod local recent')
+      const onThisComputer = given[0] === 'local'
+      const typed = given.slice(onThisComputer ? 1 : 0)
       const project = here()
       // Only opened once a command needs it, so that a wrong one doesn't.
       let local: Awaited<ReturnType<typeof openLocal>> | undefined
       let tables: Tables | undefined
       async function open() {
-        if (typed.length < given.length) return (local = await openLocal(project)).tables
-        return liveTables(project, outside)
+        const tables = onThisComputer ? (local = await openLocal(project)).tables : liveTables(project, outside)
+        print(`On the ${onThisComputer ? 'scores of "npm run dev"' : 'live scores'}:`)
+        return tables
       }
       const store = sqlStore({ dialect: SQLITE, batch: async (statements) => (tables ??= await open()).query(statements) })
       try {
         const code = await moderate(typed, { store, config: await project.config(), confirm: outside.confirm, print })
-        if (typed.length === 0) print('\nThese work on the live scores. With --local they work on those of "npm run dev".')
+        if (typed.length === 0) print('\nThese work on the live scores. For those of "npm run dev", put "local" first, as in: npm run mod local recent')
         return code
       } finally {
         await local?.close()

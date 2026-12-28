@@ -2,7 +2,7 @@ import type { ServiceConfig } from '@scorecade/service'
 import { type Api, cloudflare } from './api.ts'
 import type { Result, Target } from './check.ts'
 import { type Project, type Settings, variables } from './project.ts'
-import { makeTables, missingTables } from './tables.ts'
+import { makeTables, readTables } from './tables.ts'
 
 /** What the commands use of the world around them, so that tests can stand in for it. */
 export interface Outside {
@@ -79,8 +79,17 @@ async function prepare(project: Project, outside: Outside) {
   tofu.run('init')
   const known = tofu.read('state', 'list').split('\n')
   // Cloudflare would replace it without a word.
-  if (!known.includes(WORKER) && (await api.workers()).includes(settings.name))
-    throw new Error(`Your Cloudflare account already has a Worker called "${settings.name}" that isn't in this project's state file, and a deploy would replace it. Choose another SCORES_NAME in .env. If it is this service after all, put its infra/terraform.tfstate back first.`)
+  if (!known.includes(WORKER) && (await api.workers()).includes(settings.name)) {
+    const id = databaseId(tofu)
+    if (id && (await api.databaseOf(settings.name)) === id) outside.print('The Worker is there already, joined to this database, so an earlier deploy was cut off. This one goes on with it.')
+    else {
+      const what = `Your Cloudflare account already has a Worker called "${settings.name}" that isn't in this project's state file, and a deploy would replace it.`
+      // The database can't be renamed once it is there, so then another name is no way out.
+      throw new Error(id
+        ? `${what} If you don't need that one, delete it in the dashboard and run this again.`
+        : `${what} Choose another SCORES_NAME in .env. If it is this service after all, put its infra/terraform.tfstate back first.`)
+    }
+  }
   return { config, tofu, api, address, known }
 }
 
@@ -111,7 +120,8 @@ export async function deploy(project: Project, outside: Outside): Promise<void> 
   const id = databaseId(tofu)
   if (!id) throw new Error('OpenTofu made the database but doesn\'t say its id. Is "database_id" still in infra/outputs.tf?')
   const tables = api.tables(id)
-  const missing = await missingTables(tables)
+  const { missing, later } = await readTables(tables)
+  if (later.length > 0) print(`The tables have a change from a later version, ${later.join(', ')}. This version works with it.`)
   if (missing.length > 0) {
     const many = missing.length === 1 ? 'a change' : `${missing.length} changes`
     if (!(await confirm(`The database needs ${many} to its tables: ${missing.join(', ')}. Make ${missing.length === 1 ? 'it' : 'them'}?`)))

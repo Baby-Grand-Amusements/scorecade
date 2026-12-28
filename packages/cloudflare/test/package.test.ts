@@ -56,12 +56,15 @@ test('the half that runs on Cloudflare has nothing of Node.js or of the commands
   assert.deepEqual(imported.filter((name) => !/^@scorecade\/service(\/|$)/.test(name)), [])
 })
 
-test('from an empty folder to a score on the board', async (t) => {
+test('from an empty folder to a score on the board, as the README says', async (t) => {
   const { stdout } = await run(process.execPath, [join(installed, 'dist/cli.js'), 'init'], { cwd: folder })
   assert.match(stdout, /scores\/\.gitignore\n/)
   assert.ok((await readdir(scores)).includes('.env.example'))
+  const [config] = blocks(await read('README.md'), 'js')
+  assert.match(config!, /ann-space-race/)
+  await writeFile(join(scores, 'scores.config.js'), config!)
   const port = await freePort()
-  const child = spawn(process.execPath, [join(installed, 'dist/cli.js'), 'dev', '--port', String(port)], { cwd: scores, stdio: ['ignore', 'pipe', 'pipe'] })
+  const child = spawn(process.execPath, [join(installed, 'dist/cli.js'), 'dev', String(port)], { cwd: scores, stdio: ['ignore', 'pipe', 'pipe'] })
   t.after(() => { child.kill('SIGKILL') })
   let said = ''
   for (const stream of [child.stdout, child.stderr]) stream.on('data', (chunk) => { said += chunk })
@@ -74,15 +77,15 @@ test('from an empty folder to a score on the board', async (t) => {
     return response.json() as Promise<any>
   }
   await call('PUT', '/player', { handle: 'Ann' })
-  const { ticket } = await call('POST', '/runs', { game: 'my-game' })
+  const { ticket } = await call('POST', '/runs', { game: 'ann-space-race' })
   await call('POST', '/scores', { ticket, scores: { score: 42 } })
-  assert.deepEqual((await call('GET', '/boards/my-game/score')).rows.map(({ handle, value }: any) => [handle, value]), [['Ann', 42]])
-  assert.match((await cli('mod', 'recent', '--local')).stdout, /Ann/)
+  assert.deepEqual((await call('GET', '/boards/ann-space-race/score')).rows.map(({ handle, value }: any) => [handle, value]), [['Ann', 42]])
+  assert.match((await cli('mod', 'local', 'recent')).stdout, /Ann/)
 
   const ended = new Promise((resolve) => child.once('exit', (code) => resolve(code)))
   child.kill('SIGINT')
   assert.equal(await ended, 0, said)
-  assert.match((await cli('mod', 'recent', '--local')).stdout, /Ann/)
+  assert.match((await cli('mod', 'local', 'recent')).stdout, /Ann/)
   await assert.rejects(fetch(`http://localhost:${port}/`), 'still running')
 })
 
@@ -98,7 +101,6 @@ test('the project and every example in the README have the right types', async (
   const readme = await read('README.md')
   const examples = blocks(readme, 'js').filter((code) => !code.includes("from 'scorecade'")) // that one is checked in the other package
   assert.ok(examples.length >= 2, String(examples.length))
-  await writeFile(join(folder, 'boards.js'), "export const boards = { score: { name: 'High score' } }\n")
   const files = ['scores.config.js', 'worker.js']
   for (const [index, code] of examples.entries()) {
     await writeFile(join(scores, `${index}.js`), code)
@@ -120,10 +122,10 @@ test('the project and every example in the README have the right types', async (
   await Promise.all([check('--module', 'esnext', '--moduleResolution', 'bundler'), check('--module', 'nodenext', '--moduleResolution', 'nodenext')])
 })
 
-test('the README names every command, every setting and every permission', async () => {
+test('the README names every command and every setting', async () => {
   const readme = await read('README.md')
   const { stdout } = await cli('--help')
-  const commands = [...stdout.matchAll(/^ {2}(\w+) /gm)].map(([, name]) => name!)
+  const commands = [...new Set([...stdout.matchAll(/^ {2}(\w+) /gm)].map(([, name]) => name!))]
   assert.deepEqual(commands, ['init', 'dev', 'plan', 'deploy', 'check', 'mod'])
   const listed = [...readme.matchAll(/^\| `(?:npm run |npx @scorecade\/cloudflare )(\w+)/gm)].map(([, name]) => name)
   assert.deepEqual(listed, commands)

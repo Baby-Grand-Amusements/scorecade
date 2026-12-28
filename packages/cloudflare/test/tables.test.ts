@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { MIGRATIONS } from '@scorecade/service/sqlite'
 import { Miniflare } from 'miniflare'
 import { localTables, workerOptions } from '../src/runtime.ts'
-import { CHANGES, makeTables, missingTables } from '../src/tables.ts'
+import { CHANGES, makeTables, readTables } from '../src/tables.ts'
 
 async function empty(t: TestContext) {
   const miniflare = new Miniflare(workerOptions({ script: 'export default {}', env: { DB: { type: 'd1', id: 'test' } } }))
@@ -21,11 +21,11 @@ test('there is a name for every change to the tables', () => {
 
 test('each change is made once, and looking changes nothing', async (t) => {
   const { tables, list } = await empty(t)
-  assert.deepEqual(await missingTables(tables), NAMES)
+  assert.deepEqual(await readTables(tables), { missing: NAMES, later: [] })
   assert.deepEqual(await list("SELECT name FROM sqlite_master WHERE name NOT LIKE '\\_%' ESCAPE '\\'"), [])
   assert.deepEqual(await makeTables(tables), NAMES)
   assert.deepEqual(await list('SELECT name FROM d1_migrations ORDER BY id'), NAMES)
-  assert.deepEqual([await missingTables(tables), await makeTables(tables)], [[], []])
+  assert.deepEqual([await readTables(tables), await makeTables(tables)], [{ missing: [], later: [] }, []])
   assert.ok((await list("SELECT name FROM pragma_table_info('bests')")).includes('earlier'))
 })
 
@@ -46,12 +46,14 @@ test('a change that fails is undone and not written down', async (t) => {
   await db.exec('CREATE TABLE runs (id TEXT)') // in the way of the last table
   await assert.rejects(makeTables(tables), /runs already exists/)
   assert.deepEqual(await list("SELECT name FROM sqlite_master WHERE name IN ('people', 'runs')"), ['runs'])
-  assert.deepEqual(await missingTables(tables), NAMES)
+  assert.deepEqual((await readTables(tables)).missing, NAMES)
 })
 
-test('a database from a newer version is left alone', async (t) => {
+test('a database from a newer version works as it is, and one with gaps is left alone', async (t) => {
   const { db, tables } = await empty(t)
   await makeTables(tables)
   await db.exec("INSERT INTO d1_migrations (name) VALUES ('0009_later.sql')")
-  for (const look of [missingTables, makeTables]) await assert.rejects(look(tables), /this database has a change that this version doesn't know, "0009_later\.sql"\. Update @scorecade\/cloudflare/)
+  assert.deepEqual([await readTables(tables), await makeTables(tables)], [{ missing: [], later: ['0009_later.sql'] }, []])
+  await db.exec("DELETE FROM d1_migrations WHERE name = '0002_earlier_bests.sql'")
+  for (const look of [readTables, makeTables]) await assert.rejects(look(tables), /this database has a change that this version doesn't know, "0009_later\.sql"\. Update @scorecade\/cloudflare/)
 })
