@@ -1,4 +1,4 @@
-import { mistake } from '../boards.ts'
+import { mistake, warn } from '../boards.ts'
 import { ScoreError, type ScoreErrorCode } from '../errors.ts'
 import type { Ranks, ScoreStorage, StoragePlayer } from '../types.ts'
 
@@ -22,32 +22,27 @@ export function readUrl(url: unknown): string {
 // Sends scores to a scoring service. Only what is in ScoreStorage, as in anyone's own storage.
 export function serviceStorage(address: string): ScoreStorage {
   async function ask(method: string, path: string, about: string, player?: StoragePlayer | null, body?: object): Promise<any> {
-    let response: Response
-    try {
-      response = await fetch(`${address}/v1/${path}`, {
-        method,
-        headers: {
-          ...(body && { 'Content-Type': 'application/json' }),
-          // Only ever here, because addresses end up in logs. Redirects aren't followed for the same reason.
-          ...(player && { Authorization: `Player ${player.key}` })
-        },
-        body: body && JSON.stringify(body),
-        redirect: 'error', credentials: 'omit', cache: 'no-store',
-        signal: AbortSignal.timeout(8_000)
-      })
-    } catch {
-      // Browsers don't tell a page why, and this is the usual reason.
-      throw new Error(`${address} can't be reached. If it is running, add "${globalThis.location?.origin}" to sites in its settings.`)
-    }
-    const { ok, status } = response
-    if (status === 204) return
-    const answer = await response.json().catch(() => null)
-    if (ok && answer) return answer
-    const error = answer?.error
+    const response = await fetch(`${address}/v1/${path}`, {
+      method,
+      headers: {
+        ...(body && { 'Content-Type': 'application/json' }),
+        // Only ever here, because addresses end up in logs. Redirects aren't followed for the same reason.
+        ...(player && { Authorization: `Player ${player.key}` })
+      },
+      body: body && JSON.stringify(body),
+      redirect: 'error', credentials: 'omit', cache: 'no-store',
+      signal: AbortSignal.timeout(8_000)
+    }).catch(() => null)
+    if (response?.status === 204) return
+    const answer = await response?.json().catch(() => null)
+    if (response?.ok && answer) return answer
+    // A page on another site isn't told why it got no answer, and not being in the settings is the usual reason.
+    const error = response ? answer?.error : 'origin_refused'
+    const said = `${address} answered ${response?.status}${error ? ` ${error}` : ', but not like the scoring service. Check url.'}`
+    if (error === 'bad_request') warn(said) // never the player's doing
     if (CODES[error]) throw new ScoreError(CODES[error])
-    throw new Error(error === 'not_found'
-      ? `${address} has no ${about}. Add it to games in its settings.`
-      : `${address} answered ${status}${error ? ` ${error}` : ', but not like the scoring service. Check url.'}`)
+    throw new Error(error === 'not_found' ? `${address} has no ${about}. Add it to games in its settings.`
+      : error === 'origin_refused' ? `${address} can't be used from here. If it is running, and has https if this page does, add "${globalThis.origin}" to sites in its settings.` : said)
   }
   const board = (game: string, ...ids: string[]) => `board "${ids.join('" or "')}" for the game "${game}"`
 

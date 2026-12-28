@@ -153,9 +153,9 @@ const tests: Record<string, (store: Store, on: ReturnType<typeof visit>) => Prom
 
   'a new browser with the same name on the same connection joins the player': async (_, { join, post, top }) => {
     const old = await join('a', 'Ann', { conn: 'home' })
-    same(old, { id: old.id, name: 'Ann', joined: false })
+    same(old, { id: old.id, name: 'Ann', joined: false, boards: [] })
     await post('a', 500, { conn: 'home' })
-    same(await join('b', 'ANN', { conn: 'home', now: NOON + DAY }), { id: old.id, name: 'Ann', joined: true })
+    same(await join('b', 'ANN', { conn: 'home', now: NOON + DAY }), { id: old.id, name: 'Ann', joined: true, boards: [] })
     await post('b', 700)
     same(await top(), [['Ann', 700]])
   },
@@ -175,7 +175,7 @@ const tests: Record<string, (store: Store, on: ReturnType<typeof visit>) => Prom
     const old = await join('a', 'Ann', { conn: 'home' })
     await post('a', 500)
     await join('b', 'Ann', { conn: 'home' })
-    same(await join('b', 'ann', { conn: 'home' }), { id: old.id, name: 'Ann', joined: true }, 'the same name again')
+    same(await join('b', 'ann', { conn: 'home' }), { id: old.id, name: 'Ann', joined: true, boards: [] }, 'the same name again')
     const own = await join('b', 'Zed', { conn: 'home' })
     same([own.joined, own.id !== old.id], [false, true])
     await post('b', 700)
@@ -185,7 +185,7 @@ const tests: Record<string, (store: Store, on: ReturnType<typeof visit>) => Prom
   'a new name shows on scores from before': async (_, { join, post, top }) => {
     const { id } = await join('a', 'Ann')
     await post('a', 500)
-    same(await join('a', 'Annie'), { id, name: 'Annie', joined: false })
+    same(await join('a', 'Annie'), { id, name: 'Annie', joined: false, boards: [SCORE] })
     same(await top(), [['Annie', 500]])
   },
   'two first names at once from one browser make one player': async (store, { join }) => {
@@ -218,11 +218,21 @@ const tests: Record<string, (store: Store, on: ReturnType<typeof visit>) => Prom
     same((await join('a', 'Ann', { conn: 'home' })).joined, false)
     same(await post('a', 500, { run: 'same' }), { error: 'used' })
   },
+  'a new name and leaving say which boards the player is on': async (store, { join, save, post }) => {
+    same((await join('a', 'Ann')).boards, [])
+    await save('a', { [SCORE]: 500, [LAP]: 90 })
+    await join('b', 'Bob')
+    await post('b', 100)
+    same([...(await join('a', 'Zed')).boards].sort(), [LAP, SCORE])
+    same((await join('c', 'Cat')).boards, [])
+    same([...(await store.forget({ keyHash: 'a' })).boards].sort(), [LAP, SCORE])
+    same((await store.forget({ keyHash: 'a' })).boards, [])
+  },
   'forgetting from a browser that joined only lets go': async (store, { join, post, top }) => {
     await join('a', 'Ann', { conn: 'home' })
     await post('a', 500)
     await join('b', 'Ann', { conn: 'home' })
-    await store.forget({ keyHash: 'b' })
+    same((await store.forget({ keyHash: 'b' })).boards, [], 'nothing changes on them')
     await store.forget({ keyHash: 'nobody' })
     same([await top(), await post('b', 100)], [[['Ann', 500]], { error: 'unknown-player' }])
     await post('a', 600)

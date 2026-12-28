@@ -2,7 +2,7 @@ import { hasNo, isObject, mistake } from '../../scorecade/src/boards.ts'
 import { PERIODS, periodKeys, sortValue } from '../../scorecade/src/rules.ts'
 import { type Cache, memoryCache } from './cache.ts'
 import { readConfig, type ServiceBoard } from './config.ts'
-import { connectionHash, hashKey, isAddress, issueTicket, networkHash, randomHex, readTicket, validKey } from './identity.ts'
+import { connectionHash, hashKey, isAddress, isOwnAddress, issueTicket, networkHash, randomHex, readTicket, validKey } from './identity.ts'
 import { type Limiter, LIMITS, memoryLimiter } from './limits.ts'
 import { cleanName } from './names.ts'
 import { checkScore } from './rules.ts'
@@ -127,6 +127,7 @@ export function createService(options: ServiceOptions): Service {
   const { store, dev = false, now = Date.now, limiter = memoryLimiter(now), cache = memoryCache(now) } = options
   const { sites, games, offlineCopies, ...naming } = readConfig(options.config)
   const secret = readSecret(options.secret)
+  if (typeof dev !== 'boolean') throw mistake('dev needs to be true or false.')
   if (typeof store?.saveRun !== 'function') throw mistake("createService needs a store, such as sqliteStore(new DatabaseSync('scores.db')).")
 
   const allowed = (origin: string) => sites.has(origin) || (offlineCopies && origin === 'null') || (dev && LOCAL_ORIGIN.test(origin))
@@ -141,9 +142,12 @@ export function createService(options: ServiceOptions): Service {
   // Without the address everyone would share one limit, and joining a player would only take their name.
   let told = false
   function addressOf({ address }: Platform) {
-    if (isAddress(address)) return address
+    const given = isAddress(address)
+    if (given && (dev || !isOwnAddress(address))) return address
     if (!told)
-      console.error("Scorecade: the service needs each visitor's IP address, such as '203.0.113.5', to limit requests. Pass it as service.fetch(request, { address }). Until then boards can be read, and nothing can be saved.")
+      console.error(`Scorecade: the service needs each visitor's IP address, such as '203.0.113.5', to limit requests and tell players apart. ${
+        given ? "It got this computer's own address, so there is a proxy in front of it. (On your own computer, use dev: true.) " : ''
+      }Pass it as service.fetch(request, { address }), or behind a proxy from the header that it sets, as in nodeHandler(service, { address: (request) => request.headers['x-real-ip'] }). Until then boards can be read, and nothing can be saved.`)
     told = true
     return refuse('unavailable')
   }
@@ -164,12 +168,18 @@ export function createService(options: ServiceOptions): Service {
   }
 
   // The top rows are kept under a key that changes every 15 seconds. A cache that fails is only slower.
-  const cacheKey = ({ key }: ServiceBoard, period: string, time: number) => `${key}/${period}/${Math.floor(time / (CACHE_SECONDS * 1000))}`
+  const cacheKey = (board: string, period: string, time: number) => `${board}/${period}/${Math.floor(time / (CACHE_SECONDS * 1000))}`
+
+  // So that players find what they just changed on the board straight away.
+  async function showNow(boards: string[], time: number) {
+    const periods = periodKeys(time, false)
+    await Promise.all(boards.flatMap((board) => PERIODS.map((period) => cache.delete(cacheKey(board, periods[period], time)).catch(() => {}))))
+  }
 
   async function topRows(board: ServiceBoard, wanted: Period, platform: Platform): ReturnType<Store['top']> {
     const time = now()
     const period = periodKeys(time, false)[wanted]
-    const key = cacheKey(board, period, time)
+    const key = cacheKey(board.key, period, time)
     const cached = await cache.get(key).catch(() => null)
     if (cached) return JSON.parse(cached)
     const rows = await store.top({ board: board.key, period, limit: MAX_ROWS })
@@ -210,8 +220,7 @@ export function createService(options: ServiceOptions): Service {
       scores: real.map(({ board, value }) => ({ id: board.id, board: board.key, value, sort: sortValue(board, value) }))
     })
     if ('error' in saved) return refuse(saved.error === 'used' ? 'ticket_used' : 'handle_required')
-    // So that players find their new score on the board straight away.
-    await Promise.all(real.flatMap(({ board }) => PERIODS.map((period) => cache.delete(cacheKey(board, periods[period], time)).catch(() => {}))))
+    await showNow(real.map(({ board }) => board.key), time)
     return reply(200, saved)
   }
 
@@ -251,17 +260,19 @@ export function createService(options: ServiceOptions): Service {
     // its visitors. So offline copies always start a new player.
     const offline = request.headers.get('Origin') === 'null'
     const time = now()
-    const { id, name, joined } = await store.setName({
+    const { id, name, joined, boards } = await store.setName({
       keyHash, ...cleaned, conn, now: time, newId: randomHex(8),
       rejoinSince: fresh || offline ? null : time - REJOIN_DAYS * DAY,
       flag: { since: time - DAY, from: NEW_PLAYERS_A_DAY }
     })
+    await showNow(boards, time)
     return reply(200, { id, handle: name, tag: tagOf(id), joined })
   }
 
   async function deletePlayer(call: Call) {
     await countWrite(call)
-    await store.forget({ keyHash: await requirePlayer(call.request) })
+    const { boards } = await store.forget({ keyHash: await requirePlayer(call.request) })
+    await showNow(boards, now())
     return reply(204)
   }
 

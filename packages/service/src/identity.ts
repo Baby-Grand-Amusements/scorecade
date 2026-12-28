@@ -17,6 +17,9 @@ export const validKey = (key: unknown): key is string => typeof key === 'string'
 
 export const hashKey = async (key: string) => toHex(await crypto.subtle.digest('SHA-256', encoder.encode(key)))
 
+/** An address that means "this computer", so never a visitor's. */
+export const isOwnAddress = (address: string) => /^(::ffff:)?127\.|^::1$/i.test(address)
+
 /** One IP address and nothing around it, such as a port or a list of proxies. Those would count as someone else. */
 export const isAddress = (address: unknown): address is string =>
   typeof address === 'string' && address.length < 64 && (/^\d{1,3}(\.\d{1,3}){3}$/.test(address) || /^(?=.*:.*:)[\da-f:]+(\d+(\.\d+){3})?(%\w+)?$/i.test(address))

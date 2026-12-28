@@ -118,7 +118,7 @@ const config: ServiceConfig = {
 const limiter: Limiter = ({ name, key, limit }) => name.length + key.length < limit
 const stores: Store[] = [sqliteStore(open), sqlStore(other)]
 const service = createService({ config, limiter, store: stores[0]!, secret: 'x'.repeat(32), now: () => 0 })
-const response: Response = await service.fetch(new Request('https://x.example'), { address: '::1', waitUntil: (work) => void work })
+const response: Response = await service.fetch(new Request('https://x.example'), { address: '2001:db8::1', waitUntil: (work) => void work })
 const code: number = await moderate(['recent'], { config, store: stores[1]!, confirm: () => true, print: (what) => void what })
 for (const { name, run } of storeTests) await run(stores[name.length + code + response.status]!)
 export const listener = nodeHandler(service, { address: ({ headers }) => headers['x-real-ip'] })
@@ -177,7 +177,7 @@ test('the README’s quick start runs as it is written', async (t) => {
   assert.ok(code!.includes('listen(8787)'))
   await writeFile(join(project, 'server.mjs'), code!.replace('8787', String(port)))
   const [, start] = readme.blocksIn('bash')
-  assert.match(start!, /^echo "SCORES_SECRET=\$\(openssl rand -hex 32\)" > \.env\nnode --env-file=\.env server\.mjs --dev\n$/)
+  assert.match(start!, /^echo "SCORES_SECRET=\$\(openssl rand -hex 32\)" >> \.env\nnode --env-file=\.env server\.mjs --dev\n$/)
   await writeFile(join(project, '.env'), `SCORES_SECRET=${'5'.repeat(64)}\n`)
   const child = spawn(process.execPath, ['--no-warnings', '--env-file=.env', 'server.mjs', '--dev'], { cwd: project, stdio: ['ignore', 'pipe', 'pipe'] })
   t.after(() => { child.kill() })

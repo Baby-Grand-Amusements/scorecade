@@ -141,6 +141,12 @@ test('removing a player while their run is on its way saves it for nobody, and a
   assert.deepEqual((await one.top('classic')).rows, [])
   assert.deepEqual([one.player, one.latest?.status], [null, 'needs-name'])
   assert.equal(here.db.prepare('SELECT count(*) AS n FROM bests').get()!.n, 0)
+
+  // The form asked whether they want it on the board, so choosing a name has to put it there.
+  await one.setName('Zed')
+  await settle(() => one.latest?.status === 'saved')
+  assert.deepEqual((await one.top('classic')).rows.map(({ name, value }) => [name, value]), [['Zed', 500]])
+  assert.deepEqual(pending(here.local), [])
 })
 
 // The library that five games already use

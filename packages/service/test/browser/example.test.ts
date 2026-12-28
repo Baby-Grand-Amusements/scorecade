@@ -141,7 +141,7 @@ test('with the server stopped the game plays as before, and the run goes out onc
   assert.equal(await pending(), 1)
   // And a whole round without it.
   await round(page)
-  assert.ok(said.some((text) => /can't be reached\. If it is running, add "http:\/\/127\.0\.0\.1:\d+" to sites in its settings\./.test(text)), said.join('\n'))
+  assert.ok(said.some((text) => /can't be used from here\. If it is running, and has https if this page does, add "http:\/\/127\.0\.0\.1:\d+" to sites in its settings\./.test(text)), said.join('\n'))
 
   server = await startServer(folder, port, '--dev')
   await page.reload()
@@ -158,5 +158,5 @@ test('a page that isn’t in the settings is told what to add, and still plays',
   await round(page)
   await page.locator('dialog').waitFor()
   const { origin } = new URL(page.url())
-  assert.ok(said.some((text) => text.includes(`http://localhost:${port} can't be reached. If it is running, add "${origin}" to sites in its settings.`)), said.join('\n'))
+  assert.ok(said.some((text) => text.includes(`http://localhost:${port} can't be used from here. If it is running, and has https if this page does, add "${origin}" to sites in its settings.`)), said.join('\n'))
 })

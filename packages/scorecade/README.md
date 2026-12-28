@@ -223,10 +223,10 @@ const scores = createScores({
 })
 ```
 
-- **Give the service the same boards,** and the address your game is on. If something doesn't match, the console says what to add.
-- **It's the whole address,** also if the service is on the same site as your game: `https://example.com/scores`.
+- **Give the service the same boards,** and the address your game is on. If something doesn't match, the console says what to add. A new board goes into the service first and the game second.
+- **It's the whole address,** also if the service is on the same site as your game: `https://example.com/scores`. A game on an `https` page needs a service with `https`.
 - **If the service can't be reached,** the game plays as always. Runs that began while it was there are kept on the device and sent on a later visit, for up to a day.
-- **All games with the same `url` share their players,** so nobody has to choose a name twice on one site.
+- **All games with the same `url` share their players,** so nobody has to choose a name twice on one site. If the service moves, add `savedAs: 'scorecade:v1:https://scores.example.com'` with its old address, and players stay who they are.
 
 Moving from browser scores to a service changes nothing else in your game. Scores that are already on a device stay there and stop showing.
 

@@ -47,7 +47,7 @@ setInterval(cleanUp, 86_400_000) // once a day
 Make a secret, and start it:
 
 ```bash
-echo "SCORES_SECRET=$(openssl rand -hex 32)" > .env
+echo "SCORES_SECRET=$(openssl rand -hex 32)" >> .env
 node --env-file=.env server.mjs --dev
 ```
 
@@ -67,6 +67,14 @@ With `--dev`, pages on `localhost` may use the service and errors are logged in 
 
 [examples/node](https://github.com/dills122/scorecade/tree/main/examples/node) has all of this, and the commands for [moderation](#moderation).
 
+### Going live
+
+1. **Give the service an `https` address.** A game on an `https` page can't use one without it. Usually a host does this for you, or a proxy such as nginx in front of the service.
+2. **Tell it which header has the visitor's address,** because every request now comes from that proxy: see [the visitor's address](#the-visitors-address). Until you do, boards can be read and nothing can be saved.
+3. **Put your game's address in `sites`,** and leave out `--dev`.
+
+When you add a game or a board later, update the service first and the game after it. Scores for a board that the service doesn't know yet wait on the player's device, for up to a day.
+
 ## Settings
 
 `config` says which pages may send scores, and for which games:
@@ -77,7 +85,7 @@ With `--dev`, pages on `localhost` may use the service and errors are logged in 
 | `games` | Each game's `boards`, the same list as in the game, and `limits` if you like |
 | `reservedNames` | Names nobody can take, besides "admin", "moderator" and the like |
 | `allowName` | Your own function to decide about a name, instead of the built-in filter for rude words |
-| `offlineCopies` | `true` also accepts pages opened from a file. Any website can pretend to be one |
+| `offlineCopies` | `true` also accepts pages opened from a file, which browsers call `null`. Any website can pretend to be one |
 
 If a page is refused, the browser's console names the address to add to `sites`. On **itch.io** that is `https://html-classic.itch.zone` at the moment. Everyone's games there share that address, so anyone who uploads a game can use your service too.
 
@@ -103,17 +111,17 @@ const games = {
 | `minSeconds` | The shortest run that can end with a score |
 | `maxPerSecond` | The most a player can score in a second, on average over the whole run |
 
-The service knows when each run began, so nobody can claim a longer one. A time can't be longer than its run either. Leave plenty of room: a real score that is refused is worse than a fake one that isn't.
+The service knows when each run began, so nobody can claim a longer one. A time can't be longer than its run either. All of these allow 5 seconds more for slow networks, so a `minSeconds` of 5 or less does nothing. Leave plenty of room: a real score that is refused is worse than a fake one that isn't.
 
 ## Where scores are kept
 
 | | Good for |
 |---|---|
 | `sqliteStore(db)` | A server with its own disk. Give it an open database from `node:sqlite` or `bun:sqlite`. `':memory:'` keeps scores until the server stops |
-| `sqlStore(database)` | [Another database that speaks SQLite's SQL](#another-sql-database), such as Cloudflare D1 or Turso |
+| `sqlStore(database)` | [Another database that speaks SQLite's SQL](#another-sql-database), such as Cloudflare D1 |
 | Your own | [Anything else](#your-own-store) |
 
-`sqliteStore` makes its own tables, and brings an older file up to date. Several programs can use one file at once. To back it up while the service runs, use `VACUUM INTO 'copy.db'`. Copying the file itself can miss the newest scores.
+`sqliteStore` makes its own tables, and brings an older file up to date. Give it a file of its own, not one that your site already uses. Several programs can use the file at once. To back it up while the service runs, use `VACUUM INTO 'copy.db'`. Copying the file itself can miss the newest scores.
 
 ### Another SQL database
 
@@ -132,7 +140,7 @@ export const d1Store = (db) => sqlStore({
 })
 ```
 
-The tables are in `MIGRATIONS` from `@scorecade/service/sqlite`: a list of SQL scripts to run once each, in order. All of the statements in a batch have to be in one transaction.
+It passes our tests. Turso speaks the same SQL, but hasn't been tried. The tables are in `MIGRATIONS` from `@scorecade/service/sqlite`: a list of SQL scripts to run once each, in order. All of the statements in a batch have to be in one transaction.
 
 ### Your own store
 
@@ -173,9 +181,13 @@ It works under any path, such as `url: 'https://my-site.com/scores'`. So it can 
 
 ### The visitor's address
 
-The service counts requests by network address, so it has to be given the real one. It never stores or logs it. Without one, boards can still be read, everything else is refused, and the log says why.
+The service tells visitors apart by their network address, so it has to be given the real one. It never stores or logs it. Without one, boards can still be read, everything else is refused, and the log says why.
 
-Use the address of the connection when visitors reach your server directly, as above. Behind a proxy or on a host, that is the proxy's own address, and everyone would share one limit. Then use the header your host sets:
+Use the address of the connection when visitors reach your server directly, as above. Behind a proxy or on a host, that is the proxy's own address.
+
+**Never pass a proxy's address.** Everyone behind it would look like one visitor. They would share one limit, and anyone could type a name from the board and post as that player. The service refuses this computer's own address for that reason, and `nodeHandler` also notices the usual headers of a proxy. Nothing can notice every proxy, so check it yourself, above all with Bun and Deno.
+
+Use the header your host sets instead:
 
 | | Header |
 |---|---|
@@ -229,6 +241,7 @@ A change shows what it will do and asks first. Hidden and blocked players still 
 
 ## Good to know
 
+- **Turning a board around** needs a new `season`. If you change `better` without one, scores from before keep the order they had.
 - **Keep the secret out of your code.** It proves that runs were started here. If it leaks, replace it. Runs being played at that moment don't count, and players who cleared their browser before then aren't recognized by their name. Everything else goes on.
 - **A run counts for a day** after it began, and once.
 - **Someone who cleared their browser** gets their scores back by choosing the same name on the same network, browser and system within 30 days. So someone on the same school or home network can post under a name they saw on a board. They can't rename or remove that player.

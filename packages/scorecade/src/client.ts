@@ -163,6 +163,7 @@ export function createClient({ game, boards, storage: given, savedAs, text }: Re
   let newest: Run | null = null // the run most recently finished
   let finishing: Run | null = null // the same run, until its results are ready to show
   let current: string | null = null // its id, once it is saved on the device
+  let copy: WaitingRun // and what was saved
   let shown: Run | null = null // the run that "latest" is about
   let naming: { name: string; answer: Promise<NameResult> } | null = null
 
@@ -289,12 +290,20 @@ export function createClient({ game, boards, storage: given, savedAs, text }: Re
     return { status: 'waiting', reason: error === 'slow-down' ? 'slow-down' : 'offline' }
   }
 
-  // One at a time, the run on screen first. If the storage is out of reach the rest can wait.
-  // Those of a player without a name go on waiting.
+  // One at a time, the run on screen first. After one that has to wait, only those without one of its boards
+  // are tried: it may be the board that the storage doesn't know. Those of a player without a name go on waiting.
   async function sendWaiting(key?: string) {
     const ids = waiting().filter(({ run }) => run.game === game && (!key || run.key === key)).map(({ id }) => id)
     if (current && ids.includes(current)) ids.unshift(...ids.splice(ids.indexOf(current), 1))
-    for (const id of ids) if ((await send(id)).status === 'waiting' && readRun(id)) return
+    const stuck: string[][] = []
+    for (const id of ids) {
+      const played = Object.keys(readRun(id)?.scores ?? {})
+      if (stuck.some((boards) => boards.every((board) => played.includes(board)))) continue
+      const result = await send(id)
+      if (result.status !== 'waiting' || !readRun(id)) continue
+      if (result.reason === 'slow-down') return
+      stuck.push(played)
+    }
   }
 
   // Starting and finishing
@@ -362,7 +371,7 @@ export function createClient({ game, boards, storage: given, savedAs, text }: Re
     device.set(PENDING + id, saved)
     newBests.set(id, bests)
     waiting().slice(0, -MOST_WAITING).forEach((old) => dropRun(old.id))
-    if (newest === run) current = id
+    if (newest === run) [current, copy] = [id, saved]
     return isNamed(player) ? send(id) : answer({ status: 'needs-name' })
   }
 
@@ -416,6 +425,8 @@ export function createClient({ game, boards, storage: given, savedAs, text }: Re
     }
     const { id, name: handle, joined = false } = answer.value ?? {}
     players.describe(player.key, { id: String(id ?? about.id), handle: String(handle ?? name), joined })
+    // The run on screen is theirs, also if another tab has just removed it along with the player.
+    if (latest?.status === 'needs-name' && current && !sending.has(current)) device.set(PENDING + current, { ...copy, key: player.key })
     playersChanged()
     sendWaiting(player.key)
     return { ok: true }
