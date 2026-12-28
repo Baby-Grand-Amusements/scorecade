@@ -122,7 +122,7 @@ Passing both `url` and `storage` throws. Mistakes in the setup throw or warn at 
 Without a build step, the same thing works from a plain script that defines `Scorecade`:
 
 ```html
-<script src="https://cdn.jsdelivr.net/npm/scorecade@0.1/dist/scorecade.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/scorecade@0.1.0/dist/scorecade.js"></script>
 ```
 
 ## Boards
