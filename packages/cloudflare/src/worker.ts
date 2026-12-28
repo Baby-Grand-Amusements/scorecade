@@ -22,10 +22,11 @@ export interface Env {
 export const LIMITERS = { player: 'PLAYER_LIMIT', connection: 'CONN_LIMIT', network: 'NET_LIMIT', runs: 'RUN_LIMIT' } as const
 const NEEDED = ['DB', 'SIGNING_SECRET', ...Object.values(LIMITERS)] as const
 
-// Cloudflare's cache, which every copy of the Worker in one place shares.
-function sharedCache(origin: string): Cache {
+// Cloudflare's cache, which every copy of the Worker in one place shares. Always under https, so that a copy
+// whose first visitor came without it finds and clears the same rows as the others.
+function sharedCache(host: string): Cache {
   const cache = () => (caches as unknown as { default: globalThis.Cache }).default
-  const at = (key: string) => new URL(`/cache/${key}`, origin).href
+  const at = (key: string) => new URL(`/cache/${key}`, `https://${host}`).href
   return {
     get: async (key) => (await (await cache().match(at(key)))?.text()) ?? null,
     set: (key, value, seconds) => cache().put(at(key), new Response(value, { headers: { 'Cache-Control': `max-age=${seconds}` } })),
@@ -47,9 +48,9 @@ export function createWorker(config: ServiceConfig) {
   let service: Service | undefined
   return {
     async fetch(request: Request, env: Env, context: { waitUntil(work: Promise<unknown>): void }): Promise<Response> {
-      const { origin, hostname } = new URL(request.url)
+      const { host, hostname } = new URL(request.url)
       // Cloudflare only promises its cache on a domain of your own. Elsewhere each copy of the Worker keeps its own.
-      service ??= make(env, hostname.endsWith('.workers.dev') ? undefined : sharedCache(origin))
+      service ??= make(env, hostname.endsWith('.workers.dev') ? undefined : sharedCache(host))
       return service.fetch(request, { address: request.headers.get('CF-Connecting-IP'), waitUntil: (work) => context.waitUntil(work) })
     },
     scheduled: (_event: unknown, env: Env): Promise<void> => make(env).cleanup()

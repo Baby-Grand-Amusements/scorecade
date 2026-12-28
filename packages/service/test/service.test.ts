@@ -504,6 +504,25 @@ test('limits and the cache can be handed to the platform', async () => {
   })
 })
 
+test('top rows that shwimp-scores kept in a shared cache are left alone', async () => {
+  const kept = new Map<string, string>()
+  const { name, play, call } = setup({
+    cache: {
+      get: async (key) => kept.get(key) ?? null,
+      set: async (key, value) => { kept.set(key, value) },
+      delete: async (key) => { kept.delete(key) }
+    }
+  })
+  await name(1, 'Ann')
+  await play(1, { points: 500 })
+  const theirs = `demo/points@1/all/${Math.floor((NOON + 60_000) / 15_000)}`
+  const rows = '[{"rank":1,"id":"a","handle":"Old","tag":"A","value":1}]'
+  kept.set(theirs, rows)
+  assert.deepEqual((await call('GET', '/v1/boards/demo/points?period=all')).body.rows.map((row: { handle: string }) => row.handle), ['Ann'])
+  assert.equal(kept.get(theirs), rows)
+  assert.equal(kept.size, 2)
+})
+
 test('a failing cache doesn’t matter, and work after the answer is handed to the platform', async (t) => {
   listen(t)
   const broken = async () => { throw new Error('no cache today') }

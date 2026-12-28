@@ -168,7 +168,8 @@ export function createService(options: ServiceOptions): Service {
   }
 
   // The top rows are kept under a key that changes every 15 seconds. A cache that fails is only slower.
-  const cacheKey = (board: string, period: string, time: number) => `${board}/${period}/${Math.floor(time / (CACHE_SECONDS * 1000))}`
+  // While an update goes out, two versions share it: "rows" gets another name whenever the rows change shape.
+  const cacheKey = (board: string, period: string, time: number) => `rows/${board}/${period}/${Math.floor(time / (CACHE_SECONDS * 1000))}`
 
   // So that players find what they just changed on the board straight away.
   async function showNow(boards: string[], time: number) {

@@ -29,11 +29,12 @@ const EXACT = /k{3}|1488/i
 // Whole names that could pass for the people who run the boards. "The Admin" and "Adm1n" count too.
 const OFFICIAL = ['admin', 'administrator', 'moderator', 'mod', 'owner', 'staff', 'official', 'support', 'system']
 const DIGITS: Record<string, string> = { 0: 'o', 1: 'i', 3: 'e', 4: 'a', 5: 's' }
-const squeeze = (name: string) => foldName(name).replace(/[ _-]/g, '').replace(/^the/, '')
+const squeeze = (name: string) => foldName(name).replace(/[ _-]/g, '')
+const withoutThe = (name: string) => name.replace(/^the/, '')
 const asLetters = (name: string) => name.replace(/[01345]/g, (digit) => DIGITS[digit]!)
 function isReserved(name: string, more: string[]) {
-  const plain = squeeze(name)
-  return [...OFFICIAL, ...more].some((reserved) => squeeze(reserved) === plain || squeeze(reserved) === asLetters(plain))
+  const readings = [squeeze(name), asLetters(squeeze(name))].map(withoutThe)
+  return [...OFFICIAL, ...more].some((reserved) => readings.includes(withoutThe(squeeze(reserved))))
 }
 
 const words = new DataSet().addAll(englishDataset)
