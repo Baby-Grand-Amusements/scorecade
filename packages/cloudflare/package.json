@@ -1,6 +1,6 @@
 {
   "name": "@scorecade/cloudflare",
-  "version": "0.1.0-beta.1",
+  "version": "0.1.0-beta.2",
   "description": "Shared scoreboards for browser games on your own Cloudflare account, ready to deploy.",
   "type": "module",
   "license": "MIT",
