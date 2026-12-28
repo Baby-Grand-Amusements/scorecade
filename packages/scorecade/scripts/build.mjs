@@ -9,9 +9,11 @@ import { build, transform } from 'esbuild'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const { name, version, homepage } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
-// Bytes, gzipped. Zip libraries differ by up to about 100, Homebrew's Node.js from the usual one for example,
-// so leave room.
+// Bytes, gzipped.
 const MOST = 16_384
+// Node.js from nodejs.org, as on GitHub, has a zip library of its own that makes this file up to 75 bytes bigger than
+// others do, such as the one in Homebrew's. So those leave room, or a build that is fine here would fail there.
+const ROOM = process.config.variables.node_shared_zlib ? 80 : 0
 
 // esbuild leaves the insides of strings alone, so the styles in ours are made smaller here.
 const smallerStyles = {
@@ -44,8 +46,8 @@ const plain = readFileSync(join(root, 'dist/scorecade.js'), 'utf8')
 const marker = /<\/script|@@\w+@@|__\w+__/i.exec(plain)
 if (marker) throw new Error(`dist/scorecade.js contains ${marker[0]}`)
 const size = gzipSync(plain).length
-if (size > MOST) throw new Error(`dist/scorecade.js is ${size} bytes gzipped, and ${MOST} is the most it may be`)
+if (size > MOST - ROOM) throw new Error(`dist/scorecade.js is ${size} bytes gzipped, and ${MOST - ROOM} is the most it may be with this Node.js`)
 
 const tsc = join(dirname(createRequire(import.meta.url).resolve('typescript/package.json')), 'bin/tsc')
 execFileSync(process.execPath, [tsc, '-p', 'tsconfig.build.json'], { cwd: root, stdio: 'inherit' })
-console.log(`dist/scorecade.js: ${size} of ${MOST} bytes gzipped`)
+console.log(`dist/scorecade.js: ${size} of ${MOST - ROOM} bytes gzipped`)

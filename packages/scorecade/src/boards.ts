@@ -39,7 +39,7 @@ function readBoard(id: string, options: unknown): Board {
   const { name, format = 'points', better = format === 'time' ? 'low' : 'high', unit, labels, season = 1 } = options
   if (!FORMATS.includes(format as Format)) throw wrong(hasNo('format', format, FORMATS))
   if (better !== 'high' && better !== 'low') throw wrong(`needs better to be 'high' or 'low'.`)
-  if (!Number.isSafeInteger(season) || (season as number) < 1) throw wrong('needs season to be 1 or a higher whole number.')
+  if (!Number.isSafeInteger(season) || (season as number) < 1) throw wrong('needs season to be a whole number from 1.')
   if (format === 'stage' && !(Array.isArray(labels) && labels.length > 0 && labels.every((label) => typeof label === 'string')))
     throw wrong(`needs a name for each stage, such as labels: ['Forest', 'Cave'].`)
   const min = options.min ?? (format === 'cash' ? null : format === 'stage' ? 0 : 1)

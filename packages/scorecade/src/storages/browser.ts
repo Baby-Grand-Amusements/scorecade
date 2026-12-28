@@ -22,7 +22,6 @@ export function browserStorage({ device, prefix, now }: { device: Device; prefix
   const NAMES = `${prefix}:names`
   const BOARDS = `${prefix}:boards:`
   const place = (game: string, board: Board) => `${BOARDS}${game}/${board.id}@${board.season}`
-  const keyOf = (period: Period) => periodKeys(now(), true)[period]
 
   const readNames = (): Record<string, string> => {
     const saved = device.get(NAMES)
@@ -42,6 +41,10 @@ export function browserStorage({ device, prefix, now }: { device: Device; prefix
   }
 
   const order = (board: Board) => (a: Best, b: Best) => sortValue(board, a[1]) - sortValue(board, b[1]) || a[2] - b[2]
+
+  // The rows of one board and period, best first.
+  const rowsOf = ({ game, board, period }: { game: string; board: Board; period: Period }) =>
+    (read(place(game, board))[periodKeys(now(), true)[period]] ?? []).sort(order(board))
 
   return {
     onDevice: true,
@@ -78,15 +81,14 @@ export function browserStorage({ device, prefix, now }: { device: Device; prefix
       return { boards: ranks }
     },
 
-    async top({ game, board, period, limit }) {
+    async top(request) {
       const names = readNames()
-      const rows = read(place(game, board))[keyOf(period)] ?? []
-      return rows.sort(order(board)).slice(0, limit).map(([id, value]) => ({ id, name: names[id] ?? '?', value }))
+      return rowsOf(request).slice(0, request.limit).map(([id, value]) => ({ id, name: names[id] ?? '?', value }))
     },
 
-    async rank({ game, board, period, player }) {
-      const rows = (read(place(game, board))[keyOf(period)] ?? []).sort(order(board))
-      const index = rows.findIndex(([id]) => id === player.id)
+    async rank(request) {
+      const rows = rowsOf(request)
+      const index = rows.findIndex(([id]) => id === request.player.id)
       return index < 0 ? null : { rank: index + 1, value: rows[index]![1] }
     },
 
