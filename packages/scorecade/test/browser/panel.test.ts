@@ -10,6 +10,7 @@ after(() => lab?.close())
 const OWN = '<h1>Game over</h1><p id="total">18,450</p><button id="again" autofocus>Play again</button>'
 const DIALOG = `<p>The game</p><dialog><score-panel>${OWN}</score-panel></dialog>`
 const LOOK = 'html, body, dialog, h1, p { margin: 0 } dialog { margin: auto; padding: 16px; border: 4px solid; box-sizing: border-box } h1 { font-size: 32px }'
+const BESIDE = ' score-panel::part(scores) { flex-direction: row }'
 const HIDE = 'dialog:has(score-panel[waiting]) { visibility: hidden }'
 
 async function setup(t: TestContext, options: Partial<Parameters<typeof openPage>[2]> = {}) {
@@ -286,8 +287,7 @@ test('bigger letters need a wider panel before it puts things side by side', asy
 })
 
 test('for low screens, the name form can be put beside the board', async (t) => {
-  const css = `${LOOK} score-panel::part(scores) { flex-direction: row }`
-  const { page, play, name, entry, board } = await setup(t, { body: `<score-panel layout="stack">${OWN}</score-panel>`, css, viewport: { width: 700, height: 700 } })
+  const { page, play, name, entry, board } = await setup(t, { body: `<score-panel layout="stack">${OWN}</score-panel>`, css: LOOK + BESIDE, viewport: { width: 700, height: 700 } })
   await play({ points: 500 })
   await page.waitForTimeout(300)
   const boxes = async () => [await entry.boundingBox(), await board.boundingBox()].map((box) => box!)
@@ -470,6 +470,51 @@ test('saving a first name moves nothing, whatever the width and however long the
     const later = await again()
     assert.equal(sizes(later).length, 1, `${width}px, changing it: ${sizes(later)}`)
   }
+})
+
+test('saving a name moves nothing, however long the key is held and whoever else has played', async (t) => {
+  for (const [css, width] of [['', 330], ['', 400], ['', 430], [BESIDE, 560], [BESIDE, 700]] as const) {
+    const { page, play, entry } = await setup(t, { body: `<div style="width: ${width}px"><score-panel layout="stack">${OWN}</score-panel></div>`, css: LOOK + css })
+    await page.evaluate(async () => {
+      for (const name of ['Bart the Second', 'Cass of the Sea', 'Doctor Dreadful', 'Eve of Destruct']) {
+        await (window as any).scores.setName(name)
+        ;(window as any).scores.newPlayer()
+      }
+    })
+    await play({ points: 500, count: 3 })
+    await page.waitForTimeout(200)
+    await entry.locator('input').fill('Evangeline')
+    const stop = await record(page)
+    await page.keyboard.down('Enter')
+    await page.waitForTimeout(150)
+    await page.keyboard.up('Enter')
+    await has(entry, 'Playing as Evangeline')
+    await page.waitForTimeout(400)
+    const frames = await stop()
+    assert.equal(sizes(frames).length, 1, `${width}px${css && ', beside each other'}: ${sizes(frames)}`)
+  }
+})
+
+test('beside the board too, the name form only makes the panel taller, smoothly, and it stays that tall', async (t) => {
+  const { page, play, button } = await setup(t, { body: `<div style="width: 560px"><score-panel layout="stack">${OWN}</score-panel></div>`, css: LOOK + BESIDE })
+  await page.evaluate(async () => {
+    const { scores } = window as any
+    for (const name of ['Bart the Second', 'Cass of the Sea', 'Doctor Dreadful', 'Eve of Destruct', 'Ann']) {
+      scores.newPlayer()
+      await scores.setName(name)
+    }
+  })
+  await play({ points: 500 })
+  await page.waitForTimeout(300)
+  const stop = await record(page)
+  await button('Someone else playing?').click()
+  await page.waitForTimeout(500)
+  await button('Cancel').click()
+  await page.waitForTimeout(500)
+  const heights = (await stop()).map(({ height }) => height)
+  assert.ok(heights.at(-1)! > heights[0]! + 10, `the names need room: ${heights[0]} to ${heights.at(-1)}`)
+  heights.forEach((height, index) => assert.ok(index === 0 || height >= heights[index - 1]! - 0.5, `it shrinks: ${heights}`))
+  assert.ok(new Set(heights.map(Math.round)).size > 3, `it jumps: ${[...new Set(heights)]}`)
 })
 
 test('on a short, narrow screen everything scrolls together, and nothing slides over anything else', async (t) => {
@@ -678,7 +723,7 @@ test('it never takes the keyboard uninvited', async (t) => {
 })
 
 test('Enter still means “Play again”: once, and only after the name is saved', async (t) => {
-  const { page, play, open, input, entry, focused } = await setup(t)
+  const { page, play, open, input, focused } = await setup(t)
   await page.evaluate(() => {
     ;(window as any).rounds = 0
     document.querySelector('#again')!.addEventListener('click', () => {
@@ -691,7 +736,7 @@ test('Enter still means “Play again”: once, and only after the name is saved
   await open()
   await input.fill('Ann')
   await page.keyboard.down('Enter')
-  await has(entry, "You're #1 today")
+  await page.waitForFunction(() => (window as any).scores.latest.status === 'saved')
   await page.keyboard.down('Enter') // held
   await page.keyboard.up('Enter')
   await page.waitForTimeout(100)

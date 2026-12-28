@@ -152,9 +152,12 @@ export class ScorePanel extends ScoresElement {
     if (this.#board?.offsetHeight) {
       const { rowGap, flexDirection } = getComputedStyle(this.#scores)
       const row = flexDirection.startsWith('row')
-      const entry = Math.max(onlyEntry && this.#height ? 0 : this.#entry.fullHeight(), row ? 0 : this.#entry.offsetHeight)
+      // Beside the board it is stretched, so the smaller one is right, also while it grows. To the fraction of a
+      // pixel, because rounding would change its size again.
+      const now = row ? Math.min(this.#entry.ownHeight(), parseFloat(getComputedStyle(this.#entry).height)) : this.#entry.offsetHeight
+      const entry = Math.max(onlyEntry && this.#height ? 0 : this.#entry.fullHeight(), now)
       const board = this.#board.fullHeight()
-      this.#height = Math.max(this.#height, Math.ceil(row ? Math.max(entry, board) : entry + (parseFloat(rowGap) || 0) + board))
+      this.#height = Math.max(this.#height, row ? Math.max(entry, board) : Math.ceil(entry + (parseFloat(rowGap) || 0) + board))
       this.#scores.style.minHeight = `${this.#height}px`
     }
     if (appeared && !this.hasAttribute('waiting')) this.#focusOwn(true)

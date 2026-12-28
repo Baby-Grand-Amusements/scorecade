@@ -2,6 +2,15 @@
 
 All three packages have the same version and are released together. Until 0.1.0, any beta can change how something is used. Whatever you have to change in your game is listed here under **To change**.
 
+## 0.1.0-beta.5
+
+Two flaws that showed when a player saves a name.
+
+**To change:** nothing.
+
+- **Fixed:** for as long as Enter was down, the form showed the links of the "Change name" form, such as "Remove my scores", before it closed. With many other players, the panel also got a line taller. Now nothing changes until the form closes, and the rank shows once the key is let go.
+- **Fixed:** with the name form beside the board, the panel got smaller when a name was saved, if others had played in the same browser.
+
 ## 0.1.0-beta.4
 
 Everything here came from adding Scorecade to four more games: a race, a fishing game, a game that is played for a while and then goes on another day, and one inside a pretend desktop.

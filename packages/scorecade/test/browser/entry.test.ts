@@ -38,11 +38,43 @@ test('holding Enter to save does not leak repeats once the form closes', async (
   await input.fill('Ann')
   await listen(page)
   await page.keyboard.down('Enter')
-  await has(status, "You're #1 today")
+  await page.waitForFunction(() => (window as any).scores.latest.status === 'saved')
   await page.keyboard.down('Enter') // the browser repeats a held key
   await page.keyboard.up('Enter')
   await input.waitFor({ state: 'hidden' })
+  await has(status, "You're #1 today")
   assert.deepEqual(await heard(page), [])
+})
+
+test('while a name is being saved, the form stays as it is until it closes', async (t) => {
+  const { page, play, name, input, button, entry } = await setup(t)
+  await play({ points: 500 })
+  await name('Ann')
+  await button('Someone else playing?').click()
+  await button('Cancel').click()
+  await page.evaluate(() => (window as any).scores.newPlayer())
+  await play({ points: 600 })
+  await input.fill('Bo')
+  await page.evaluate(() => {
+    const box = document.querySelector('score-entry')!.shadowRoot!.querySelector<HTMLElement>('.box')!
+    const seen: string[] = ((window as any).seen = [])
+    const look = () => {
+      const says = box.innerText.replace(/\s+/g, ' ').trim()
+      if (seen.at(-1) !== says) seen.push(says)
+      requestAnimationFrame(look)
+    }
+    look()
+  })
+  await page.keyboard.down('Enter')
+  await page.waitForFunction(() => (window as any).scores.latest.status === 'saved')
+  await page.waitForTimeout(150) // about as long as anybody presses a key
+  await page.keyboard.up('Enter')
+  await has(entry, 'Playing as Bo')
+  await page.waitForTimeout(100)
+  const seen = await page.evaluate(() => (window as any).seen as string[])
+  assert.equal(seen.length, 2, seen.join('\n'))
+  assert.match(seen[0]!, /Or play as Ann Skip$/)
+  assert.match(seen[1]!, /^You're #1 today.* Playing as Bo Change name Someone else playing\?$/)
 })
 
 test('holding Enter on any link in the form does not leak repeats or act twice', async (t) => {
