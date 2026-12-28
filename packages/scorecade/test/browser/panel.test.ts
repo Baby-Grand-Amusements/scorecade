@@ -272,6 +272,39 @@ test('side by side when the panel is wide enough, stacked when it isn’t, whate
   assert.equal((await place(page)).scores.left, 0)
 })
 
+test('bigger letters need a wider panel before it puts things side by side', async (t) => {
+  const { page, play } = await setup(t, { body: `<div id="room"><score-panel>${OWN}</score-panel></div>`, viewport: { width: 1100, height: 900 } })
+  await play({ points: 500 })
+  for (const [size, px, side] of [['24px', 839, false], ['24px', 840, true], ['10px', 559, false], ['10px', 560, true]] as const) {
+    await page.evaluate(([size, px]) => {
+      document.querySelector('score-panel')!.style.setProperty('--score-size', size)
+      document.getElementById('room')!.style.width = `${px}px`
+    }, [size, px] as const)
+    const { own, scores } = await place(page)
+    assert.equal(scores.left > own.left + own.width, side, `${size} ${px}px`)
+  }
+})
+
+test('for low screens, the name form can be put beside the board', async (t) => {
+  const css = `${LOOK} score-panel::part(scores) { flex-direction: row }`
+  const { page, play, name, entry, board } = await setup(t, { body: `<score-panel layout="stack">${OWN}</score-panel>`, css, viewport: { width: 700, height: 700 } })
+  await play({ points: 500 })
+  await page.waitForTimeout(300)
+  const boxes = async () => [await entry.boundingBox(), await board.boundingBox()].map((box) => box!)
+  const [form, rows] = await boxes()
+  assert.ok(rows!.x >= form!.x + form!.width, 'beside each other')
+  assert.ok(Math.abs(rows!.width - form!.width) <= 1 && rows!.y === form!.y && rows!.height === form!.height, JSON.stringify([form, rows]))
+  const { panel, own } = await place(page)
+  assert.ok(panel.height - own.height < 350, `${panel.height}`) // 540 below each other
+  const stop = await record(page)
+  await name('Ann')
+  await has(entry, "You're #1 today")
+  await page.waitForTimeout(400)
+  const frames = await stop()
+  assert.equal(sizes(frames).length, 1, String(sizes(frames)))
+  assert.deepEqual(await boxes(), [form, rows])
+})
+
 test('a game that is sized by its own stage stays that size in the panel, and so do scores in the same unit', async (t) => {
   const { page, play, panel, board } = await setup(t, {
     body: '<div id="stage"><score-panel><h1>Game over</h1></score-panel></div>',
@@ -382,6 +415,40 @@ test('it is as tall from the start as with the name form open, so nothing moves 
   }
 })
 
+test('it never gets smaller while it is on screen, also when others have played here', async (t) => {
+  const { page, play, open, close, name, entry, known } = await setup(t, { viewport: { width: 390, height: 1100 } })
+  await known()
+  await page.evaluate(async () => {
+    for (const name of ['Bart the Second', 'Cass of the Sea', 'Doctor Dreadful']) {
+      ;(window as any).scores.newPlayer()
+      await (window as any).scores.setName(name)
+    }
+    ;(window as any).scores.newPlayer()
+  })
+  await play({ points: 400 })
+  await open()
+  await page.waitForTimeout(300)
+  const stop = await record(page)
+  await name('Evangeline')
+  await has(entry, 'Playing as Evangeline')
+  await page.waitForTimeout(400)
+  const frames = await stop()
+  assert.equal(sizes(frames).length, 1, String(sizes(frames)))
+  const asking = (await place(page)).panel.height
+  await close()
+  await page.waitForTimeout(100)
+  await play({ points: 300 })
+  await open()
+  const next = (await place(page)).panel.height
+  assert.ok(next < asking, `the next time, it only has the room it needs: ${next} < ${asking}`)
+  await page.setViewportSize({ width: 900, height: 1100 })
+  await page.waitForTimeout(100)
+  const wide = (await place(page)).panel.height
+  await close()
+  await open()
+  assert.equal((await place(page)).panel.height, wide, 'another width needs another height')
+})
+
 test('on a short, narrow screen everything scrolls together, and nothing slides over anything else', async (t) => {
   const { page, play, open, panel } = await setup(t, { viewport: { width: 360, height: 400 } })
   await play({ points: 500 })
@@ -457,6 +524,36 @@ test('a no-scores panel is never held back, because there is nothing to wait for
   assert.equal(waited, false)
   await page.waitForTimeout(100)
   assert.equal(await asked('top'), before)
+})
+
+test('a panel that turns to no-scores before a round ends isn’t held back either, nor when it does so later', async (t) => {
+  const { page, known, serverIs } = await setup(t, { body: `<main hidden><score-panel>${OWN}</score-panel></main>`, css: LOOK })
+  await known()
+  await serverIs({ delay: 300 })
+  const held = await page.evaluate(async () => {
+    const [main, panel] = [document.querySelector('main')!, document.querySelector('score-panel')!]
+    const frame = () => new Promise(requestAnimationFrame)
+    const held: boolean[] = []
+    const look = () => held.push(panel.hasAttribute('waiting'))
+    panel.toggleAttribute('no-scores', true) // the end of a level
+    ;(window as any).play({ points: 600 })
+    main.hidden = false
+    await frame()
+    look()
+    main.hidden = true
+    await frame()
+    panel.toggleAttribute('no-scores', false) // the end of the game
+    const over = (window as any).play({ points: 900 })
+    look()
+    panel.toggleAttribute('no-scores', true)
+    look()
+    panel.toggleAttribute('no-scores', false)
+    look()
+    await over
+    look()
+    return held
+  })
+  assert.deepEqual(held, [false, true, false, true, false])
 })
 
 // Focus and keys
@@ -663,6 +760,14 @@ test('variables and parts restyle everything inside it', async (t) => {
   await known()
   await open()
   assert.equal(await style(board.locator('tbody td').last(), 'letter-spacing'), '4px')
+})
+
+test('a panel that names its game works however it gets on the page', async (t) => {
+  const { page, play, entry } = await setup(t, { body: '<main></main>', css: LOOK })
+  await page.evaluate((OWN) => document.querySelector('main')!.insertAdjacentHTML('beforeend', `<score-panel game="demo">${OWN}</score-panel>`), OWN)
+  await play({ points: 500 })
+  assert.ok(await entry.getByRole('textbox').isVisible())
+  await page.evaluate(() => document.querySelector('score-panel')!.remove())
 })
 
 test('a panel that is made, moved and removed by a framework keeps working', async (t) => {

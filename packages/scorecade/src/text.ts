@@ -23,7 +23,8 @@ export const TEXT = {
   onBoard: "You're on the board.",
   newBest: 'New best!',
   sentLater: 'Saved on this device. It will be sent later.',
-  kept: 'This score stays on this device.',
+  kept: "This score isn't on the board.",
+  staysWith: 'That score stays with {name}.',
 
   nameLabel: 'Your name on the board',
   namePublic: "Everyone can see this. Don't use your full name.",

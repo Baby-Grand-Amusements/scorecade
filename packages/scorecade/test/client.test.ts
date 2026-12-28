@@ -169,7 +169,7 @@ test('finish waits for whatever is about to show the results, and lets go after 
 test('scores that make no sense are pointed out and never thrown back', async () => {
   const { backend, scores } = await setup()
   await scores.setName('Ann')
-  for (const values of [undefined, null, {}, { nope: 5 }, { points: NaN }, { points: 1.5 }, { points: '500' }, { constructor: 5 }]) {
+  for (const values of [undefined, null, 500, { nope: 5 }, { points: NaN }, { points: 1.5 }, { points: '500' }, { constructor: 5 }]) {
     const before = warned.length
     assert.deepEqual(await scores.start().finish(values as any), { status: 'kept', reason: 'no-score' })
     assert.equal(warned.length, before + 1, String(JSON.stringify(values)))
@@ -391,6 +391,50 @@ test('if the storage no longer knows the player, a name is asked for again and t
   await scores.setName('Ann')
   await settle()
   assert.equal(scores.latest?.status, 'saved')
+})
+
+test('the best run is never the one that makes room, however many are played before choosing a name', async () => {
+  const local = fakeStorage()
+  const scores = await openPage({ local, boards: { ...BOARDS, lap: { name: 'Lap', format: 'time' } } } as any)
+  await play(scores, { points: 1_000, lap: 90_000 })
+  await play(scores, { points: 10, lap: 40_000 })
+  for (let i = 0; i < 30; i++) await play(scores, { points: 20, lap: 60_000 })
+  assert.equal(waitingIn(local).length, 20)
+  await scores.setName('Ann')
+  await settle()
+  assert.equal((await scores.top('points')).me?.value, 1_000)
+  assert.equal((await scores.top('lap')).me?.value, 40_000)
+  assert.deepEqual(waitingIn(local), [])
+})
+
+test('runs kept in this browser are saved in the order they were played, so the newest one’s ranks are right', async () => {
+  const scores = await openPage({ local: fakeStorage() })
+  await scores.setName('Bob')
+  await play(scores, { points: 50 })
+  scores.newPlayer()
+  await play(scores, { points: 100 })
+  await play(scores, { points: 30 })
+  await scores.setName('Ann')
+  await settle()
+  assert.deepEqual(scores.latest, { status: 'saved', boards: { points: { today: 1, week: 1, all: 1, newBest: false } } })
+})
+
+test('once a name is set, every run kept in this browser is on the board', async () => {
+  const scores = await openPage({ local: fakeStorage() })
+  await play(scores, { points: 12 })
+  await play(scores, { points: 4 })
+  await scores.setName('Wren')
+  assert.deepEqual((await scores.top('points')).rows.map(({ value }) => value), [12])
+  assert.equal(scores.latest?.status, 'saved')
+})
+
+test('a round that ends without a score, such as a lost race, clears the last result without a warning', async () => {
+  const { local, scores } = await setup()
+  await scores.setName('Ann')
+  await play(scores)
+  assert.deepEqual(await play(scores, {}), { status: 'kept', reason: 'no-score' })
+  assert.deepEqual(scores.latest, { status: 'kept', reason: 'no-score' })
+  assert.deepEqual([warned, waitingIn(local)], [[], []])
 })
 
 test('at most 20 runs wait on the device', async () => {
@@ -791,6 +835,6 @@ test('a score that isn’t there yet is a dash on every kind of board', async ()
 test('boards and format describe a board', async () => {
   const { scores } = await setup()
   assert.deepEqual(scores.boards.count, { id: 'count', name: 'Rounds', format: 'count', better: 'high', min: 1, season: 1, unit: 'cleared' })
-  assert.equal(scores.format('time', 93_400), '1:33.4')
+  assert.equal(scores.format('time', 93_400), '1:33.40')
   assert.equal(scores.game, 'demo')
 })

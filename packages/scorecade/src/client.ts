@@ -220,6 +220,17 @@ export function createClient({ game, boards, storage: given, savedAs, text }: Re
       .filter((entry): entry is { id: string; run: WaitingRun } => entry.run !== null)
       .sort((a, b) => (a.run.at || 0) - (b.run.at || 0))
   const dropRun = (id: string) => device.remove(PENDING + id)
+  // Past twenty, the oldest go. But only those that were beaten since on every board they count for, which
+  // can't matter any more, or a best score would be lost while its player hasn't chosen a name.
+  function makeRoom() {
+    const own = waiting().filter(({ run }) => run.game === game)
+    const beaten = own.filter(({ run }, index) => Object.entries(run.scores).every(([id, value]) => {
+      const board = boardOf(id)
+      return !board || own.some((later, place) => place > index && later.run.key === run.key &&
+        Number.isSafeInteger(later.run.scores[id]) && !isBetter(board, value, later.run.scores[id]))
+    }))
+    beaten.slice(0, Math.max(0, own.length - MOST_WAITING)).forEach(({ id }) => dropRun(id))
+  }
   const canClaim = (id: string | null): id is string => id !== null && !sending.has(id) && readRun(id) !== null
   function giveRun(id: string, key: string) {
     device.set(PENDING + id, { ...(readRun(id) ?? copy), key })
@@ -297,11 +308,12 @@ export function createClient({ game, boards, storage: given, savedAs, text }: Re
     return { status: 'waiting', reason: error === 'slow-down' ? 'slow-down' : 'offline' }
   }
 
-  // One at a time, the run on screen first. After one that has to wait, only those without one of its boards
+  // One at a time, the run on screen first, unless saving takes no time: then in the order they were played,
+  // so that its ranks take the others into account. After one that has to wait, only those without one of its boards
   // are tried: it may be the board that the storage doesn't know. Those of a player without a name go on waiting.
   async function sendWaiting(key?: string) {
     const ids = waiting().filter(({ run }) => run.game === game && (!key || run.key === key)).map(({ id }) => id)
-    if (current && ids.includes(current)) ids.unshift(...ids.splice(ids.indexOf(current), 1))
+    if (!storage.onDevice && current && ids.includes(current)) ids.unshift(...ids.splice(ids.indexOf(current), 1))
     const stuck: string[][] = []
     for (const id of ids) {
       const played = Object.keys(readRun(id)?.scores ?? {})
@@ -378,15 +390,16 @@ export function createClient({ game, boards, storage: given, savedAs, text }: Re
     // Saved before it is sent, so closing the page now doesn't lose it.
     device.set(PENDING + id, saved)
     newBests.set(id, bests)
-    waiting().slice(0, -MOST_WAITING).forEach((old) => dropRun(old.id))
+    makeRoom()
     if (newest === run) [current, copy, owner] = [id, saved, player.key]
     return isNamed(player) ? send(id) : answer({ status: 'needs-name' })
   }
 
-  // The scores that mean something here. The rest are mistakes in the game, so they are pointed out.
+  // The scores that mean something here. The rest are mistakes in the game, so they are pointed out. None at all
+  // is fine: a lost race has no time.
   function realScores(values: unknown): [Board, number][] {
     const all = isObject(values) ? Object.entries(values) : []
-    if (all.length === 0) warn(`finish needs at least one score, such as { ${Object.keys(boards)[0]}: 100 }.`)
+    if (!isObject(values)) warn(`finish needs at least one score, such as { ${Object.keys(boards)[0]}: 100 }.`)
     return all.flatMap(([id, value]): [Board, number][] => {
       const board = boardOf(id)
       if (!board) warn(`this game ${hasNo('board', id, boards)}`)
@@ -437,7 +450,8 @@ export function createClient({ game, boards, storage: given, savedAs, text }: Re
     // The run on screen is theirs, also if another tab has just removed it along with the player.
     if (latest?.status === 'needs-name' && current && !sending.has(current)) giveRun(current, player.key)
     playersChanged()
-    sendWaiting(player.key)
+    const sent = sendWaiting(player.key)
+    if (storage.onDevice) await sent // it takes no time, so whoever asks for the board next gets all of it
     return { ok: true }
   }
 
