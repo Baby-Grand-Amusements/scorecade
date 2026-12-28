@@ -1,7 +1,7 @@
 import { after, before, test, type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import type { Page } from 'playwright'
-import { has, heard, type Lab, listen, openPage, startLab } from '../helpers/browser.ts'
+import { atRest, has, heard, type Lab, listen, openPage, refused, startLab } from '../helpers/browser.ts'
 
 let lab: Lab
 before(async () => { lab = await startLab() })
@@ -457,7 +457,7 @@ test('saving a first name moves nothing, whatever the width and however long the
   for (const width of [330, 370, 400, 430]) {
     const { page, play, name, entry, button } = await setup(t, { body: `<div style="width: ${width}px"><score-panel>${OWN}</score-panel></div>`, css: LOOK })
     await play({ points: 500, count: 3 })
-    await page.waitForTimeout(200)
+    await atRest(page)
     const stop = await record(page)
     await name('Ann')
     await has(entry, 'Playing as Ann')
@@ -486,7 +486,7 @@ test('saving a name moves nothing, however long the key is held and whoever else
       }
     })
     await play({ points: 500, count: 3 })
-    await page.waitForTimeout(200)
+    await atRest(page)
     await entry.locator('input').fill('Evangeline')
     const stop = await record(page)
     await page.keyboard.down('Enter')
@@ -524,11 +524,11 @@ test('beside the board too, the name form only makes the panel taller, smoothly,
 test('the board stays where it is while a name is refused, saved and changed', async (t) => {
   const { page, play, entry, input, button } = await setup(t, { body: `<div style="width: 340px"><score-panel layout="stack">${OWN}</score-panel></div>`, css: LOOK })
   await play({ points: 500 })
-  await page.waitForTimeout(200)
+  await atRest(page)
   const stop = await record(page)
   await input.fill('Zoë')
   await input.press('Enter')
-  await has(entry, 'letters from A to Z')
+  await refused(entry, 'letters from A to Z')
   await page.waitForTimeout(300)
   await input.fill('Zoe')
   await input.press('Enter')
@@ -538,7 +538,7 @@ test('the board stays where it is while a name is refused, saved and changed', a
   await page.waitForTimeout(300)
   await input.fill('!')
   await input.press('Enter')
-  await has(entry, 'letters from A to Z')
+  await refused(entry, 'letters from A to Z')
   await page.waitForTimeout(300)
   const frames = await stop()
   assert.deepEqual([...new Set(frames.map(({ board_top }) => Math.round(board_top * 10)))].length, 1, String([...new Set(frames.map(({ board_top }) => board_top))]))
@@ -549,7 +549,7 @@ test('the new row, the rank and the closing form arrive in the same frame', asyn
   for (const [delay, held] of [[0, 0], [0, 120], [60, 0], [60, 120]] as const) {
     const { page, play, entry, input, serverIs } = await setup(t, { body: `<score-panel>${OWN}</score-panel>`, css: LOOK })
     await play({ points: 500 })
-    await page.waitForTimeout(200)
+    await atRest(page)
     await serverIs({ delay })
     await input.fill('Ann')
     const stop = await record(page)
@@ -615,7 +615,7 @@ test('playing as someone else brings their row along in the same frame', async (
   await page.evaluate(() => (window as any).scores.newPlayer())
   await play({ points: 600 })
   await serverIs({ delay: 60 })
-  await page.waitForTimeout(200)
+  await atRest(page)
   const stop = await record(page)
   await button('Ann').click()
   await has(entry, 'Playing as Ann')
@@ -661,7 +661,7 @@ test('a frame with a margin, or none at all, doesn’t upset the layout', async 
   for (const rule of ['score-panel::part(form-box) { margin-bottom: 10px }', 'score-panel::part(box) { margin: 6px 0 }']) {
     const { page, play, entry, input } = await setup(t, { body: `<div style="width: 440px"><score-panel layout="stack">${OWN}</score-panel></div>`, css: css(rule) })
     await play({ points: 500 })
-    await page.waitForTimeout(200)
+    await atRest(page)
     const stop = await record(page)
     await input.fill('Ann')
     await input.press('Enter')
@@ -760,7 +760,7 @@ test('with nothing to say yet, the form takes no room from the board', async (t)
   await page.waitForTimeout(200)
   assert.deepEqual(await board(page), { left: 0, top: 0, width: 100 }, 'after a round without a score, beside')
   await page.addStyleTag({ content: 'score-panel::part(scores) { flex-direction: column !important }' })
-  await page.waitForTimeout(200)
+  await atRest(page)
   const comes = async ({ page, play }: Pick<Awaited<ReturnType<typeof setup>>, 'page' | 'play'>) => {
     assert.deepEqual(await board(page), { left: 0, top: 0, width: 100 }, 'below')
     const stop = await record(page)
