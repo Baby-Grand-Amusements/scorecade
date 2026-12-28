@@ -6,7 +6,7 @@ Shared scoreboards for browser games, on your own server and your own database. 
 - Scores are kept in a SQLite file, or in any database you connect.
 - It refuses scores that can't be real, filters rude names, and limits how much one visitor can send.
 
-> **Not on npm yet.** `npm install @scorecade/service` will work once the first version is released.
+> **This is a beta.** Details can still change before 0.1.0. The [changelog](https://github.com/dills122/scorecade/blob/main/CHANGELOG.md) says what did.
 
 ## Quick start
 

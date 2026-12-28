@@ -1,7 +1,6 @@
 {
   "name": "@scorecade/cloudflare",
-  "version": "0.1.0",
-  "private": true,
+  "version": "0.1.0-beta.1",
   "description": "Shared scoreboards for browser games on your own Cloudflare account, ready to deploy.",
   "type": "module",
   "license": "MIT",
@@ -32,6 +31,10 @@
       "default": "./dist/index.js"
     },
     "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public",
+    "tag": "latest"
   },
   "files": [
     "dist",

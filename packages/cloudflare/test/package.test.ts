@@ -44,7 +44,7 @@ test('what gets installed is only what is needed, and says what it needs', async
   assert.deepEqual((await readdir(join(installed, 'dist'))).sort(), ['cli.js', 'index.js', 'types'])
   const { dependencies, version } = JSON.parse(await readFile(join(installed, 'package.json'), 'utf8'))
   assert.deepEqual(Object.keys(dependencies), ['@scorecade/service', 'esbuild', 'miniflare'])
-  for (const range of Object.values(dependencies)) assert.match(range as string, /^\d+\.\d+\.\d+$/)
+  for (const range of Object.values(dependencies)) assert.match(range as string, /^\d+\.\d+\.\d+(-beta\.\d+)?$/)
   assert.match(version, /^\d/)
   assert.match(await readFile(join(installed, 'dist/cli.js'), 'utf8'), /^#!\/usr\/bin\/env node\n/)
 })

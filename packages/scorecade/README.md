@@ -6,7 +6,7 @@ Scoreboards for browser games. One tag gives you the whole results screen: your 
 - No dependencies, and about 16 KB.
 - Your game never waits more than 0.8 seconds for it, and never breaks because of it.
 
-> **Not on npm yet.** `npm install scorecade` will work once the first version is released.
+> **This is a beta.** Details can still change before 0.1.0. The [changelog](https://github.com/dills122/scorecade/blob/main/CHANGELOG.md) says what did.
 
 ## Quick start
 
@@ -55,7 +55,7 @@ Call `scores.start()` again for each new round. That's all of it.
 The plain script does the same, and defines `Scorecade`.
 
 ```html
-<script src="https://cdn.jsdelivr.net/npm/scorecade@0.1/dist/scorecade.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/scorecade@0.1.0-beta.1/dist/scorecade.js"></script>
 <script>
   const scores = Scorecade.createScores({
     game: 'ann-space-race',
