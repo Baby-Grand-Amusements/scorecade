@@ -368,8 +368,8 @@ Each step is planned and finished before the next one starts.
 
 1. **The base package,** with browser storage, the panel, types, the plain example and the quick start. Useful to people on its own.
 2. **The service,** with the base store, SQLite, the store tests, and `url` in the library.
-3. **The Cloudflare adapter.** It is tried for real on a separate, temporary deploy, which needs the owner's go-ahead.
-4. **Proof.** A test release, `0.1.0-beta.1`, goes to npm, so the README's own commands work. Pulse Drive moves over on a branch. Then someone who has only the README adds scores to The Ninth Life, first in the browser and then with a service running locally through `dev`. Whatever they get stuck on is fixed.
+3. **The Cloudflare adapter.** It is tried for real by moving `shwimp-scores` onto it, which the owner chose over a separate, temporary deploy.
+4. **Proof.** A test release, `0.1.0-beta.1`, goes to npm, so the README's own commands work. Pulse Drive moves over on a branch. Then someone who has only the README adds scores to The Ninth Life, first in the browser and then with a service running locally through `dev`. Whatever they get stuck on is fixed. The owner then widened this to at least eight of our own games: see the [beta plan](../plans/2026-12-27-beta.md).
 5. **Release** `0.1.0`. PostgreSQL is the first adapter to add after it, for Supabase, Neon and most hosts.
 6. **`shwimp-scores` moves over:** the service first, then its games one at a time.
 
