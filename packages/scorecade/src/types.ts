@@ -18,6 +18,8 @@ export interface BoardOptions {
   labels?: string[]
   /** Raise it to start the board afresh. 1 unless you say so. */
   season?: number
+  /** The best score your game already kept on this device, so that a lower one isn't called a new best. 0 for none. */
+  best?: number
 }
 
 /** A board with every default filled in. */
@@ -30,6 +32,7 @@ export interface Board {
   unit?: string
   labels?: string[]
   season: number
+  best?: number
 }
 
 /** A player as a storage sees them. */

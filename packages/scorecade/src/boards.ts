@@ -1,7 +1,7 @@
 import type { Board, Format } from './types.ts'
 
 const FORMATS: Format[] = ['points', 'time', 'cash', 'count', 'stage']
-const FIELDS = ['name', 'format', 'better', 'min', 'unit', 'labels', 'season']
+const FIELDS = ['name', 'format', 'better', 'min', 'unit', 'labels', 'season', 'best']
 // These catch fake scores, so they belong where players can't read or change them.
 const LIMITS = ['max', 'minSeconds', 'maxPerSecond']
 
@@ -36,7 +36,7 @@ function readBoard(id: string, options: unknown): Board {
     if (LIMITS.includes(field)) throw wrong(`can't have ${field}. Limits belong in the service, not in the game.`)
     if (!FIELDS.includes(field)) throw wrong(hasNo('setting', field, FIELDS))
   }
-  const { name, format = 'points', better = format === 'time' ? 'low' : 'high', unit, labels, season = 1 } = options
+  const { name, format = 'points', better = format === 'time' ? 'low' : 'high', unit, labels, season = 1, best } = options
   if (!FORMATS.includes(format as Format)) throw wrong(hasNo('format', format, FORMATS))
   if (better !== 'high' && better !== 'low') throw wrong(`needs better to be 'high' or 'low'.`)
   if (!Number.isSafeInteger(season) || (season as number) < 1) throw wrong('needs season to be a whole number from 1.')
@@ -48,6 +48,8 @@ function readBoard(id: string, options: unknown): Board {
   return {
     id, name, format: format as Format, better, min: min as number | null, season: season as number,
     ...(typeof unit === 'string' && { unit }),
+    // It comes from the player's device, so anything odd in it is no reason to stop the game.
+    ...(best && Number.isSafeInteger(best) ? { best: best as number } : {}),
     ...(format === 'stage' && { labels: [...(labels as string[])] })
   }
 }
