@@ -234,6 +234,23 @@ test('a board response is reused for 15 seconds and never includes keys, hashes 
   assert.equal(first.body.rows[0].id, id)
 })
 
+test('a new name shows on the board straight away, and so does leaving', async () => {
+  const { call, name, play } = setup()
+  await name(1, 'Ann')
+  await play(1, { points: 500, count: 3 })
+  const names = async () => {
+    const seen = []
+    for (const board of ['points', 'count'])
+      for (const period of ['today', 'week', 'all']) seen.push(...(await call('GET', `/v1/boards/demo/${board}?period=${period}`)).body.rows.map(({ handle }: { handle: string }) => handle))
+    return seen
+  }
+  assert.deepEqual(await names(), Array(6).fill('Ann'))
+  await name(1, 'Zed')
+  assert.deepEqual(await names(), Array(6).fill('Zed'))
+  await call('DELETE', '/v1/player', { player: 1 })
+  assert.deepEqual(await names(), [])
+})
+
 test('a posted score shows on the board straight away', async () => {
   const { call, name, play } = setup()
   await name(1, 'Ann')
@@ -341,12 +358,11 @@ test('the ninth new player from a connection in a day is flagged', async () => {
 })
 
 test('forget me removes the player from the board', async () => {
-  const { name, play, call, advance } = setup()
+  const { name, play, call } = setup()
   await name(1, 'Ann')
   await play(1, { points: 500 })
   const gone = await call('DELETE', '/v1/player', { player: 1 })
   assert.deepEqual([gone.status, gone.text], [204, ''])
-  advance(15_000)
   assert.deepEqual((await call('GET', '/v1/boards/demo/points')).body.rows, [])
   assert.equal((await call('DELETE', '/v1/player', { player: 1 })).status, 204) // asking twice is fine
 })
@@ -429,7 +445,20 @@ test('without the visitor’s address boards can be read, everything that is cou
 
 test('IPv6 addresses count as an address', async () => {
   const { ticket } = setup()
-  for (const address of ['2001:db8::1', '::1', '::ffff:127.0.0.1', 'fe80::1%en0']) assert.ok(await ticket('demo', { address }), address)
+  for (const address of ['2001:db8::1', '::ffff:203.0.113.5', 'fe80::1%en0']) assert.ok(await ticket('demo', { address }), address)
+})
+
+test('this computer’s own address is a proxy’s, unless you are developing', async (t) => {
+  const logged = listen(t)
+  for (const address of ['127.0.0.1', '127.0.1.1', '::1', '::ffff:127.0.0.1', '::FFFF:127.0.0.1']) {
+    logged.length = 0
+    const { name, call } = setup()
+    assert.equal((await name(1, 'Ann', { address })).status, 503, address)
+    assert.equal((await call('GET', '/v1/boards/demo/points', { address })).status, 200)
+    assert.equal(logged.length, 1)
+    assert.match(logged[0]!, /this computer's own address.*dev: true/)
+    assert.equal((await setup({ dev: true }).name(1, 'Ann', { address })).status, 200, address)
+  }
 })
 
 test('setup mistakes say what to change', () => {
@@ -441,6 +470,7 @@ test('setup mistakes say what to change', () => {
     [{ config, secret: SECRET }, /needs a store, such as sqliteStore\(new DatabaseSync\('scores\.db'\)\)/],
     [{ config, secret: SECRET, store }, /needs a store/],
     [{ config: {}, secret: SECRET, store }, /sites needs a list/],
+    [{ config, secret: SECRET, store: { saveRun() {} }, dev: 'false' }, /dev needs to be true or false/],
     [{ config, secret: SECRET, store, databse: 1 }, /has no option called "databse"\. Choose from: config, secret, store/]
   ]
   for (const [options, message] of wrong) assert.throws(() => createService(options as never), message)

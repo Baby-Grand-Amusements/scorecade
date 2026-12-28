@@ -32,7 +32,7 @@ async function serve(handler: (request: IncomingMessage, response: ServerRespons
 }
 
 test('a whole visit through Node’s own server', async () => {
-  const { service, advance } = setup()
+  const { service, advance } = setup({ dev: true })
   const { ask } = await serve(nodeHandler(service))
   const preflight = await ask('OPTIONS', '/v1/player')
   assert.deepEqual([preflight.status, preflight.headers.get('access-control-allow-origin')], [204, SITE])
@@ -48,14 +48,44 @@ test('the visitor’s address comes from the connection, or from where you say',
   const seen: unknown[] = []
   const fake = { fetch: async (_: Request, platform?: object) => { seen.push(platform); return new Response(null, { status: 204 }) }, cleanup: async () => {} }
   const direct = await serve(nodeHandler(fake))
-  await direct.ask('GET', '/v1/x', undefined, { 'x-real-ip': '198.51.100.7' })
+  await direct.ask('GET', '/v1/x')
   const proxied = await serve(nodeHandler(fake, { address: (request) => request.headers['x-real-ip'] }))
   await proxied.ask('GET', '/v1/x', undefined, { 'x-real-ip': '198.51.100.7' })
   assert.deepEqual(seen, [{ address: '127.0.0.1' }, { address: '198.51.100.7' }])
 })
 
+test('behind a proxy that it wasn’t told about, nobody can post as someone else', async (t) => {
+  const logged: string[] = []
+  t.mock.method(console, 'error', (...parts: unknown[]) => { logged.push(parts.join(' ')) })
+  // Even while developing, when this computer's own address will do.
+  for (const header of ['x-forwarded-for', 'x-real-ip', 'forwarded', 'cf-connecting-ip', 'fly-client-ip']) {
+    logged.length = 0
+    const { service } = setup({ dev: true })
+    const { ask } = await serve(nodeHandler(service))
+    const name = await ask('PUT', '/v1/player', { handle: 'Ann' }, { [header]: '198.51.100.1' })
+    assert.deepEqual([name.status, name.body], [503, { error: 'unavailable' }], header)
+    assert.equal((await ask('GET', '/v1/boards/demo/points', undefined, { [header]: '198.51.100.1' })).status, 200)
+    assert.equal(logged.length, 1)
+    assert.match(logged[0]!, /nodeHandler\(service, \{ address: \(request\) => request\.headers\['x-real-ip'\] \}\)/)
+  }
+})
+
+test('a mistake in your address function is logged, and boards can still be read', async (t) => {
+  const logged: unknown[][] = []
+  t.mock.method(console, 'error', (...parts: unknown[]) => { logged.push(parts) })
+  const { service } = setup({ dev: true })
+  const { ask } = await serve(nodeHandler(service, { address: (request) => (request.headers['x-forwarded-for'] as string).split(',')[0] }))
+  assert.equal((await ask('GET', '/v1/boards/demo/points')).status, 200)
+  const refused = await ask('POST', '/v1/runs', { game: 'demo' })
+  assert.deepEqual([refused.status, refused.headers.get('access-control-allow-origin')], [503, SITE])
+  await ask('POST', '/v1/runs', { game: 'demo' })
+  const about = logged.filter(([text]) => String(text).includes('address function'))
+  assert.equal(about.length, 1, 'once')
+  assert.match(String(about[0]![1]), /TypeError.*split/)
+})
+
 test('it fits under a path in Express and the like, also when they have read the body already', async () => {
-  const { service } = setup()
+  const { service } = setup({ dev: true })
   const handler = nodeHandler(service)
   const { ask } = await serve(async (request, response) => {
     const chunks: Buffer[] = []
@@ -69,7 +99,7 @@ test('it fits under a path in Express and the like, also when they have read the
 })
 
 test('a body that is too big is refused before it has all arrived', async () => {
-  const { service } = setup()
+  const { service } = setup({ dev: true })
   const { raw, ask } = await serve(nodeHandler(service))
   const got = await raw(`POST /v1/runs HTTP/1.1\r\nHost: x\r\nOrigin: ${SITE}\r\nContent-Length: 1000000\r\n\r\n${'x'.repeat(5000)}`)
   assert.match(got, /^HTTP\/1\.1 413 /)
@@ -82,7 +112,7 @@ test('nothing a visitor sends can stop the server', async (t) => {
   const note = (error: unknown) => { crashes.push(error) }
   process.on('unhandledRejection', note)
   t.after(() => { process.off('unhandledRejection', note) })
-  const { service } = setup()
+  const { service } = setup({ dev: true })
   const { raw, ask } = await serve(nodeHandler(service))
   assert.match(await raw('GET /v1/boards/demo/points HTTP/1.0\r\n\r\n'), /^HTTP\/1\.1 200 /) // no Host
   assert.match(await raw('GET // HTTP/1.1\r\nHost: x\r\n\r\n'), /^HTTP\/1\.1 400 /)

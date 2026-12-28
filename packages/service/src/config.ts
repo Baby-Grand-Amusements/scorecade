@@ -47,7 +47,7 @@ export function readConfig(input: unknown): Config {
 function checkSite(site: unknown) {
   const wrong = (message: string) => mistake(`in sites, ${JSON.stringify(site)} ${message}`)
   const text = String(site)
-  if (text === 'null') throw wrong('stands for pages opened from a file. Use offlineCopies: true.')
+  if (/^(null$|file:)/.test(text)) throw wrong('stands for pages opened from a file. Use offlineCopies: true.')
   if (text.includes('*')) throw wrong("can't have a *. List each address.")
   const full = /^[\w-]+:/.test(text) && !/^[\w.-]+:\d/.test(text) ? text : `https://${text}`
   const url = typeof site === 'string' && URL.canParse(full) ? new URL(full) : null

@@ -6,7 +6,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { spawn } from 'node:child_process'
-import { MIGRATIONS, sqliteStore } from '../src/sqlite.ts'
+import { type SqlStatement, sqlStore } from '../src/sql.ts'
+import { MIGRATIONS, SQLITE, sqliteStore } from '../src/sqlite.ts'
 import type { Store } from '../src/store.ts'
 import { storeTests } from '../src/testing.ts'
 
@@ -45,6 +46,27 @@ test('a file from a newer version is left alone', () => {
   const db = new DatabaseSync(':memory:')
   db.exec(`PRAGMA user_version = ${MIGRATIONS.length + 1}`)
   assert.throws(() => sqliteStore(db), /made by a newer version of @scorecade\/service\. Update the package/)
+})
+
+test('when the disk is full, the error says that', async () => {
+  const db = new DatabaseSync(':memory:')
+  const store = sqliteStore(db)
+  await name(store, 'a')
+  db.exec(`PRAGMA max_page_count = ${db.prepare('PRAGMA page_count').get()!.page_count}`)
+  await assert.rejects(async () => { for (let i = 0; i < 500; i++) await save(store, 'a', i) }, /full/)
+})
+
+test('a connection to another database can be a class', async () => {
+  class Connection {
+    db = new DatabaseSync(':memory:')
+    dialect = SQLITE
+    constructor() { for (const migration of MIGRATIONS) this.db.exec(migration) }
+    async batch(statements: SqlStatement[]) { return statements.map(({ sql, values }) => this.db.prepare(sql).all(...values)) }
+  }
+  const store = sqlStore(new Connection())
+  await name(store, 'a', 'Ann')
+  await save(store, 'a', 500)
+  assert.deepEqual(await top(store), [['Ann', 500]])
 })
 
 test('something that isn’t an open database says so', () => {

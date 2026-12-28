@@ -101,7 +101,11 @@ export function sqliteStore(db: OpenDatabase): Store {
       db.exec('COMMIT')
       return result
     } catch (error) {
-      db.exec('ROLLBACK')
+      try {
+        db.exec('ROLLBACK')
+      } catch {
+        // SQLite did it already, as it does when the disk is full.
+      }
       throw error
     }
   }

@@ -38,7 +38,9 @@ interface Person { id: string; handle: string; fold: string; owner_key: string }
 interface Best { value: number; sort: number; at: number; run: string }
 
 /** The base of every store that uses SQL: each action, written once, for whatever database it is given. */
-export function sqlStore({ batch, dialect }: SqlDatabase): Store {
+export function sqlStore(database: SqlDatabase): Store {
+  const { dialect } = database
+  const batch: SqlDatabase['batch'] = (statements) => database.batch(statements)
   const sql = (text: string, ...values: SqlStatement['values']): SqlStatement => ({ sql: text, values })
   const read = async <Row>(text: string, ...values: SqlStatement['values']) => (await batch([sql(text, ...values)]))[0] as Row[]
 
@@ -54,6 +56,9 @@ export function sqlStore({ batch, dialect }: SqlDatabase): Store {
   const personOf = async (keyHash: string) =>
     (await read<Person>('SELECT p.id, p.handle, p.fold, p.owner_key FROM browsers w JOIN people p ON p.id = w.person_id WHERE w.key_hash = ?1', keyHash))[0]
 
+  const boardsOf = (person: string) => sql("SELECT board_key FROM bests WHERE person_id = ?1 AND period = 'all'", person)
+  const keys = (rows: Record<string, unknown>[] | undefined) => (rows ?? []).map((row) => row.board_key as string)
+
   const seen = (conn: string, person: string, now: number) =>
     sql(`INSERT INTO connections (conn, person_id, seen_at) VALUES (?1, ?2, ?3)
       ON CONFLICT (conn, person_id) DO UPDATE SET seen_at = excluded.seen_at`, conn, person, now)
@@ -68,12 +73,12 @@ export function sqlStore({ batch, dialect }: SqlDatabase): Store {
     const current = await personOf(keyHash)
     if (current) {
       if (current.owner_key === keyHash) {
-        await batch([sql('UPDATE people SET handle = ?1, fold = ?2 WHERE id = ?3', name, fold, current.id), seen(conn, current.id, now)])
-        return { id: current.id, name, joined: false }
+        const [boards] = await batch([boardsOf(current.id), sql('UPDATE people SET handle = ?1, fold = ?2 WHERE id = ?3', name, fold, current.id), seen(conn, current.id, now)])
+        return { id: current.id, name, joined: false, boards: keys(boards) }
       }
-      if (current.fold === fold) return { id: current.id, name: current.handle, joined: true }
+      if (current.fold === fold) return { id: current.id, name: current.handle, joined: true, boards: [] }
       await batch([add, sql('UPDATE browsers SET person_id = ?1 WHERE key_hash = ?2', newId, keyHash), seen(conn, newId, now)])
-      return { id: newId, name, joined: false }
+      return { id: newId, name, joined: false, boards: [] }
     }
 
     // Someone who cleared their browser's data and typed the same name on the same connection. This looks at
@@ -98,8 +103,8 @@ export function sqlStore({ batch, dialect }: SqlDatabase): Store {
       if (await personOf(keyHash)) return setName(request)
       throw error
     }
-    if (!known) return { id: newId, name, joined: false }
-    return (await personOf(keyHash)) ? { id: known.id, name: known.handle, joined: true } : setName({ ...request, rejoinSince: null })
+    if (!known) return { id: newId, name, joined: false, boards: [] }
+    return (await personOf(keyHash)) ? { id: known.id, name: known.handle, joined: true, boards: [] } : setName({ ...request, rejoinSince: null })
   }
 
   const saveRun: Store['saveRun'] = async ({ id, game, keyHash, conn, now, periods, scores, keep }) => {
@@ -168,14 +173,20 @@ export function sqlStore({ batch, dialect }: SqlDatabase): Store {
 
   const forget: Store['forget'] = async ({ keyHash }) => {
     const person = await personOf(keyHash)
-    if (!person) return
-    await batch(person.owner_key !== keyHash ? [sql('DELETE FROM browsers WHERE key_hash = ?1', keyHash)] : [
+    if (!person) return { boards: [] }
+    if (person.owner_key !== keyHash) {
+      await batch([sql('DELETE FROM browsers WHERE key_hash = ?1', keyHash)])
+      return { boards: [] }
+    }
+    const [boards] = await batch([
+      boardsOf(person.id),
       sql('DELETE FROM bests WHERE person_id = ?1', person.id),
       sql('UPDATE runs SET person_id = NULL, scores = NULL, result = NULL WHERE person_id = ?1', person.id),
       sql('DELETE FROM connections WHERE person_id = ?1', person.id),
       sql('DELETE FROM browsers WHERE person_id = ?1', person.id),
       sql('DELETE FROM people WHERE id = ?1', person.id)
     ])
+    return { boards: keys(boards) }
   }
 
   const cleanup: Store['cleanup'] = async ({ runsBefore, connectionsBefore, firstDay, firstWeek }) => {

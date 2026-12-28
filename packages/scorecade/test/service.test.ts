@@ -38,9 +38,11 @@ beforeEach((t) => {
   warned = []
   const context = t as TestContext
   context.mock.method(console, 'warn', (...parts: unknown[]) => void warned.push(parts.map(String).join(' ')))
-  Object.defineProperty(globalThis, 'location', { configurable: true, value: { origin: PAGE } })
-  context.after(() => { delete (globalThis as any).location })
+  at(PAGE)
+  context.after(() => { delete (globalThis as any).origin })
 })
+// What browsers call the page's own address, which is "null" for a file.
+const at = (origin: string) => Object.defineProperty(globalThis, 'origin', { configurable: true, value: origin })
 const open = (more = {}) => openPage({ local: fakeStorage(), url: URL_, ...more })
 const named = async (scores: Scores) => { assert.deepEqual(await scores.setName('Ann'), { ok: true }); return scores }
 
@@ -115,7 +117,8 @@ test('what the service refuses becomes what the library knows', async (t) => {
     assert.deepEqual(await says(status, error), { status: 'kept', reason: 'refused' }, error)
   assert.deepEqual(waitingIn(local), [])
   assert.deepEqual(await says(429, 'slow_down'), { status: 'waiting', reason: 'slow-down' })
-  assert.deepEqual(warned, [])
+  assert.deepEqual(warned.filter((line) => !line.includes('bad_request')), [])
+  warned = []
   assert.deepEqual(await says(503, 'unavailable'), { status: 'waiting', reason: 'offline' })
   assert.match(warned.join(), /https:\/\/scores\.example answered 503 unavailable/)
   assert.equal(waitingIn(local).length, 2)
@@ -152,9 +155,57 @@ test('when the page isn’t in the service’s sites, the console says what to a
   const scores = await open()
   assert.deepEqual(await play(scores), { status: 'kept', reason: 'offline' })
   assert.equal((await scores.top('points')).offline, true)
-  assert.match(warned[0]!, /Scorecade: storage\.start failed, so scores stay on this device for now\. Error: https:\/\/scores\.example can't be reached\. If it is running, add "https:\/\/me\.github\.io" to sites in its settings\./)
+  assert.match(warned[0]!, /Scorecade: storage\.start failed, so scores stay on this device for now\. Error: https:\/\/scores\.example can't be used from here\. If it is running, and has https if this page does, add "https:\/\/me\.github\.io" to sites in its settings\./)
   await play(scores)
   assert.equal(warned.length, 2, 'once for start and once for top')
+})
+
+test('the console says the same on the service’s own site, and what browsers call a page opened from a file', async (t) => {
+  const { replies } = fakeService(t)
+  const says = async (message: RegExp) => {
+    warned = []
+    const scores = await open()
+    assert.equal((await scores.top('points')).offline, true)
+    assert.match(warned.join(), message)
+  }
+  // Here the page can read the answer.
+  replies['GET /v1/boards/demo/points'] = [403, { error: 'origin_refused' }]
+  await says(/https:\/\/scores\.example can't be used from here\. .* add "https:\/\/me\.github\.io" to sites in its settings\./)
+  // The service's own settings say what to do about "null".
+  t.mock.method(globalThis, 'fetch', async () => { throw new TypeError('Failed to fetch') })
+  at('null')
+  await says(/can't be used from here\. .* add "null" to sites in its settings\./)
+})
+
+test('a request that the service can’t make sense of is pointed out', async (t) => {
+  fakeService(t, { 'POST /v1/runs': [400, { error: 'bad_request' }] })
+  await play(await open())
+  assert.match(warned.join(), /https:\/\/scores\.example answered 400 bad_request/)
+})
+
+test('a run that has to wait for its board doesn’t hold up the others', async (t) => {
+  const { replies, to } = fakeService(t)
+  const local = fakeStorage()
+  const scores = await named(await open({ local }))
+  replies['POST /v1/scores'] = [503, { error: 'unavailable' }]
+  const runs: Record<string, number>[] = [{ points: 1, time: 9_000 }, { points: 2 }, { points: 3 }, { count: 4 }]
+  for (const values of runs) await play(scores, values)
+  assert.equal(waitingIn(local).length, 4)
+
+  // Out of reach: each kind of run is tried once, and no more.
+  const before = to('POST /v1/scores').length
+  await open({ local })
+  await settle()
+  assert.deepEqual(to('POST /v1/scores').slice(before).map(({ body }) => body.scores), [{ points: 1, time: 9_000 }, { points: 2 }, { count: 4 }])
+
+  let asked = {}
+  replies['POST /v1/scores'] = () => {
+    asked = to('POST /v1/scores').at(-1)!.body.scores
+    return 'time' in asked ? [404, { error: 'not_found' }] : [200, { boards: {} }]
+  }
+  await open({ local })
+  await settle()
+  assert.deepEqual(waitingIn(local).map((name) => JSON.parse(local.getItem(name)!).scores), [{ points: 1, time: 9_000 }])
 })
 
 test('an address that answers with something else counts as offline, and says so', async (t) => {

@@ -27,6 +27,8 @@ export interface Store {
    *   a new player of its own.
    * - A browser that is new here joins the player with this name who was last seen on this connection, if
    *   that was at `rejoinSince` or later. With null it never joins anyone.
+   *
+   * `boards` are those that show the player and now need their new name. Empty for a new player.
    */
   setName(request: {
     /** A hash of the browser's key. */
@@ -42,7 +44,7 @@ export interface Store {
     rejoinSince: number | null
     /** A new player is flagged if this connection already made `from` players at `since` or later. */
     flag: { since: number; from: number }
-  }): Promise<{ id: string; name: string; joined: boolean }>
+  }): Promise<{ id: string; name: string; joined: boolean; boards: string[] }>
 
   /**
    * Stores a run and answers with its ranks, for each of the player's boards and periods where it is
@@ -67,8 +69,11 @@ export interface Store {
   /** The player's own place. Hidden and blocked players still see theirs. Counting may stop at 1,000. */
   standing(request: { board: string; period: string; keyHash: string }): Promise<{ rank: number; value: number } | null>
 
-  /** Removes the player and their scores. A browser that only joined them lets go instead. Their runs stay `used`. */
-  forget(request: { keyHash: string }): Promise<void>
+  /**
+   * Removes the player and their scores. A browser that only joined them lets go instead. Their runs stay
+   * `used`. `boards` are those that they were removed from.
+   */
+  forget(request: { keyHash: string }): Promise<{ boards: string[] }>
 
   /** Deletes what is older than these: runs, connection hashes, and the days and weeks before the ones named. */
   cleanup(request: { runsBefore: number; connectionsBefore: number; firstDay: string; firstWeek: string }): Promise<void>

@@ -12,9 +12,12 @@ A starting point for telling your players what happens to their data. It describ
 | Their weekly bests | 8 weeks |
 | Each run: the game, the scores, the time and the player | 7 days, so that it only counts once |
 | A hash of a random key that their browser made up | Until they choose "Remove my scores" |
-| A keyed hash of their network, browser and operating system | 30 days |
+| A keyed hash of their network, browser and operating system | 30 days after they last played or chose a name from there |
+| Whether the owner blocked them, or the service flagged them because many new players came from one connection | Until they choose "Remove my scores" |
 
-"Remove my scores" deletes all of this at once, except that a run was used, without whose it was. These times count from the daily `cleanup()`, so nothing is deleted if it is never called.
+"Remove my scores" deletes all of this at once, except that a run was used, without whose it was. It only works in the browser where the player first chose their name. Someone who cleared that browser and got their scores back by name can let go of them, but not delete them. They have to ask you, and there is no command for it yet: `block` takes them off every board, but keeps what is stored.
+
+These times count from the daily `cleanup()`, so nothing is deleted if it is never called.
 
 **Network addresses are never stored or logged.** The keyed hash is there to recognize someone who cleared their browser, and to notice one connection that makes many players. The address can't be read back from it without the service's secret.
 

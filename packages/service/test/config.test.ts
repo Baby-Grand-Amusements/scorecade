@@ -29,7 +29,7 @@ test('sites are the addresses that browsers send', () => {
   says({ sites: ['me.github.io'] }, /"me\.github\.io" isn't a full address\. Use "https:\/\/me\.github\.io"/)
   says({ sites: ['https://*.github.io'] }, /"https:\/\/\*\.github\.io" can't have a \*\. List each address/)
   says({ sites: ['*'] }, /can't have a \*/)
-  says({ sites: ['null'] }, /offlineCopies: true/)
+  for (const site of ['null', 'file://', 'file:///Users/me/game.html']) says({ sites: [site] }, /pages opened from a file\. Use offlineCopies: true/)
   says({ sites: ['ftp://me.example'] }, /isn't a web address/)
   says({ sites: ['not an address'] }, /isn't a web address/)
   says({ sites: [7] }, /isn't a web address/)
