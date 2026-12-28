@@ -1,7 +1,7 @@
 import { after, before, test, type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import type { Page } from 'playwright'
-import { cells, film, has, heard, type Lab, listen, openPage, spread, startLab } from '../helpers/browser.ts'
+import { cells, film, has, heard, type Lab, listen, openPage, refused, spread, startLab } from '../helpers/browser.ts'
 
 let lab: Lab
 before(async () => { lab = await startLab() })
@@ -724,7 +724,7 @@ test('trying another refused name keeps the message in place while it is checked
   await play({ points: 500 })
   await input.fill('rude')
   await button('Save').click()
-  await has(entry, 'Try a different name.')
+  await refused(entry, 'Try a different name.')
   await page.waitForTimeout(300)
   await serverIs({ delay: 200 })
   const stop = await film(page, 'score-entry')
