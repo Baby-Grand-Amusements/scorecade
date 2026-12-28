@@ -6,7 +6,7 @@ Shared scoreboards for your browser games, on your own Cloudflare account. This 
 - A small game fits in Cloudflare's free plan.
 - You don't need a domain.
 
-> **Not on npm yet.** The commands below will work once the first version is released.
+> **This is a beta.** Details can still change before 0.1.0. The [changelog](https://github.com/dills122/scorecade/blob/main/CHANGELOG.md) says what did.
 
 ## Quick start
 
