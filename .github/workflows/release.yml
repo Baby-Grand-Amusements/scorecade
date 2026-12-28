@@ -1,4 +1,4 @@
-# Hands a new version to npm, where it waits until a maintainer approves it. See docs/releasing.md.
+# Publishes a new version on npm when its tag is pushed and every check has passed. See docs/releasing.md.
 name: Release
 
 on:
@@ -51,7 +51,7 @@ jobs:
           if-no-files-found: error
 
   # The only job that npm trusts. It runs nothing from this repository or its dependencies, only npm.
-  stage:
+  publish:
     needs: pack
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -68,8 +68,19 @@ jobs:
         with:
           node-version: 24.24.0 # comes with npm 11.21, which can do this
           package-manager-cache: false
-      - name: Hand them to npm
+      # What is already there is skipped, so that a run that stopped halfway can be run again. If npm has something
+      # else under this version, publishing it fails, as it should.
+      - name: Publish on npm
         run: |
-          for file in ./release/1-service.tgz ./release/2-cloudflare.tgz ./release/3-scorecade.tgz; do
-            npm stage publish "$file"
-          done
+          publish() {
+            sum=$(shasum "$2")
+            if [ "$(npm view "$1@${GITHUB_REF_NAME#v}" dist.shasum 2>/dev/null)" = "${sum%% *}" ]; then
+              echo "$1 is already there."
+            else
+              npm publish "$2"
+            fi
+          }
+          # A package comes after the one it needs.
+          publish @scorecade/service ./release/1-service.tgz
+          publish @scorecade/cloudflare ./release/2-cloudflare.tgz
+          publish scorecade ./release/3-scorecade.tgz

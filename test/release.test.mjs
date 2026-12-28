@@ -1,7 +1,8 @@
 import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFile, execFileSync } from 'node:child_process'
-import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -103,4 +104,39 @@ test('it packs nothing when something is wrong, and says what', async () => {
   assert.match(failed.stderr, /v9\.9\.9/)
   assert.doesNotMatch(failed.stderr, /\n\s+at /)
   assert.deepEqual(await readdir(folder), [])
+})
+
+test('a version tag publishes all three in order, and a run that stopped halfway goes on from there', async () => {
+  const script = (await read('.github/workflows/release.yml')).split('- name: Publish on npm\n')[1]?.split('run: |\n')[1]
+  assert.ok(script, 'release.yml has a step called "Publish on npm"')
+  const folder = await mkdtemp(join(tmpdir(), 'scorecade-release-'))
+  folders.push(folder)
+  const files = ['1-service.tgz', '2-cloudflare.tgz', '3-scorecade.tgz']
+  await mkdir(join(folder, 'release'))
+  for (const file of files) await writeFile(join(folder, 'release', file), file)
+  // Stands in for npm. The file `there` has the versions it knows, with their checksums, and it fails to publish what is in `broken`.
+  await writeFile(join(folder, 'npm'), `#!/bin/sh
+echo "$*" >> log
+case "$1" in
+  view) grep "^$2 " there | cut -d' ' -f2 ;;
+  publish) ! grep -qx "$2" broken ;;
+esac
+`, { mode: 0o755 })
+  const release = async ({ there = '', broken = '' } = {}) => {
+    await writeFile(join(folder, 'there'), there)
+    await writeFile(join(folder, 'broken'), broken)
+    await writeFile(join(folder, 'log'), '')
+    // The way GitHub runs a step.
+    const { code = 0 } = await run('bash', ['-e', '-c', script], { cwd: folder, env: { PATH: `${folder}:${process.env.PATH}`, GITHUB_REF_NAME: 'v1.2.3' } }).catch((error) => error)
+    const log = await readFile(join(folder, 'log'), 'utf8')
+    return { code, published: [...log.matchAll(/^publish .\/release\/(.+)$/gm)].map(([, file]) => file) }
+  }
+  const known = (content) => `@scorecade/service@1.2.3 ${createHash('sha1').update(content).digest('hex')}\n`
+
+  assert.deepEqual(await release(), { code: 0, published: files })
+  assert.deepEqual(await release({ broken: './release/2-cloudflare.tgz\n' }), { code: 1, published: files.slice(0, 2) }, 'it stops at the first one that fails')
+  assert.deepEqual(await release({ there: known(files[0]) }), { code: 0, published: files.slice(1) }, 'what is already there is left alone')
+  assert.deepEqual(await release({ there: known('something else'), broken: './release/1-service.tgz\n' }), { code: 1, published: files.slice(0, 1) }, 'something else under this version is an error')
+  await rm(join(folder, 'release', files[1]))
+  assert.deepEqual(await release(), { code: 1, published: files.slice(0, 1) }, 'a missing file is an error')
 })
