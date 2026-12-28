@@ -44,9 +44,9 @@ test('the plain script has nothing that a game’s own build would mistake for a
   assert.doesNotMatch(plain, /__\w+__/)
 })
 
-test('the plain script is at most 17 KB gzipped, and both builds name the version and license', async () => {
+test('the plain script is at most 18 KB gzipped, and both builds name the version and license', async () => {
   const size = gzipSync(plain).length
-  assert.ok(size <= 17 * 1024, `${size} bytes`)
+  assert.ok(size <= 18 * 1024, `${size} bytes`)
   const { version } = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'))
   for (const script of [plain, await readFile(join(root, 'dist/index.js'), 'utf8')])
     assert.ok(script.startsWith(`/*! scorecade ${version} | MIT`), script.slice(0, 60))

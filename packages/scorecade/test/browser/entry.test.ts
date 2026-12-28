@@ -77,7 +77,7 @@ test('while a name is being saved, the form stays as it is until it closes', asy
 })
 
 test('the next player finds an empty box, also when the game says who is next', async (t) => {
-  const { page, play, input, entry } = await setup(t)
+  const { page, play, input, entry, button } = await setup(t)
   await play({ points: 500 })
   await input.fill('Ann')
   await page.keyboard.press('Enter')
@@ -86,6 +86,171 @@ test('the next player finds an empty box, also when the game says who is next', 
   await page.evaluate(() => (window as any).scores.newPlayer())
   await play({ points: 600 })
   assert.equal(await input.inputValue(), '')
+  await input.fill('Bo')
+  await button('Ann').click() // after all
+  await has(entry, 'Playing as Ann')
+  await button('Change name').click()
+  assert.equal(await input.inputValue(), 'Ann')
+  await button('Cancel').click()
+  await page.evaluate(() => (window as any).scores.newPlayer())
+  await play({ points: 700 })
+  assert.equal(await input.inputValue(), '')
+})
+
+test('after saving, the keys are the game’s again', async (t) => {
+  const { page, play, input, entry } = await setup(t)
+  await play({ points: 500 })
+  await input.fill('Ann')
+  await page.keyboard.press('Enter')
+  await has(entry, 'Playing as Ann')
+  await listen(page)
+  await page.keyboard.press('r')
+  assert.deepEqual(await heard(page), ['keydown r', 'keydown r', 'keypress r', 'keypress r', 'keyup r', 'keyup r'])
+})
+
+test('what was wrong with a name is forgotten by the next round', async (t) => {
+  const { page, play, input, entry } = await setup(t)
+  await play({ points: 500 })
+  await input.fill('!')
+  await input.press('Enter')
+  await has(entry, 'Use 2 to 16 letters')
+  await play({ points: 600 })
+  await page.waitForTimeout(100)
+  assert.equal(await entry.locator('#problem').innerText(), '')
+  assert.ok(await entry.locator('#rule').isVisible())
+})
+
+test('a held Backspace goes on, whatever other keys do', async (t) => {
+  const { page, play, name, input, button } = await setup(t)
+  await play({ points: 500 })
+  await name('Ann')
+  await button('Change name').click()
+  await input.fill('Bartholo')
+  await page.keyboard.down('m')
+  await page.keyboard.down('Backspace')
+  await page.keyboard.up('m')
+  for (let press = 0; press < 3; press++) await page.keyboard.down('Backspace')
+  await page.keyboard.up('Backspace')
+  assert.equal(await input.inputValue(), 'Barth')
+  await page.keyboard.down('Shift')
+  await page.keyboard.down('W')
+  await page.keyboard.up('Shift')
+  await page.keyboard.down('w') // the same key, still down
+  await page.keyboard.up('w')
+  assert.equal(await input.inputValue(), 'BarthWw')
+})
+
+test('a held Tab goes through the name box', async (t) => {
+  if (process.env.BROWSER === 'webkit') return t.skip('Tab only goes to boxes in Safari')
+  const { page, play } = await setup(t)
+  await play({ points: 500 })
+  await page.locator('#game').focus()
+  for (let press = 0; press < 3; press++) await page.keyboard.down('Tab')
+  await page.keyboard.up('Tab')
+  const at = await page.evaluate(() => document.activeElement!.shadowRoot?.activeElement?.textContent)
+  assert.equal(at, 'Skip') // after the box and "Save"
+})
+
+test('whoever is chosen while a name is being saved plays next, also if the list has changed', async (t) => {
+  const { page, play, name, input, button, entry, serverIs } = await setup(t)
+  for (const who of ['Ann', 'Bart', 'Cass', 'Dora', 'Emil']) {
+    await play({ points: 500 })
+    await name(who)
+    await page.evaluate(() => (window as any).scores.newPlayer())
+  }
+  await play({ points: 600 })
+  await input.fill('Fay')
+  await serverIs({ delay: 300 })
+  await button('Save').click()
+  await button('Cass').click()
+  await has(entry, 'Playing as Cass')
+  await page.waitForTimeout(700)
+  assert.equal(await page.evaluate(() => (window as any).scores.player.name), 'Cass')
+})
+
+test('by itself, the form also closes smoothly when it has nothing to say any more', async (t) => {
+  const { page, play, entry } = await setup(t)
+  await play({ points: 500 })
+  await entry.getByRole('textbox').waitFor()
+  await page.waitForTimeout(400)
+  await page.evaluate(() => {
+    const heights: number[] = ((window as any).heights = [])
+    const look = () => { heights.push(Math.round(document.querySelector('score-entry')!.getBoundingClientRect().height)); requestAnimationFrame(look) }
+    look()
+    ;(window as any).scores.skip()
+    ;(window as any).scores.start().finish({})
+  })
+  await page.waitForTimeout(500)
+  const heights = [...new Set(await page.evaluate(() => (window as any).heights as number[]))]
+  assert.ok(heights.at(-1) === 0 && heights.length > 4, String(heights))
+})
+
+test('links pressed while a name is being saved do their work right after', async (t) => {
+  const { page, play, name, input, entry, button, serverIs } = await setup(t)
+  await play({ points: 500 })
+  await name('Ann')
+  await button('Change name').click()
+  await input.fill('Anna')
+  await serverIs({ delay: 300 })
+  await button('Save').click()
+  await button('Remove my scores').click()
+  await button('Keep them').waitFor()
+  assert.equal(await page.evaluate(() => (window as any).scores.player.name), 'Anna')
+  await button('Keep them').click()
+  await button('Change name').click()
+  await input.fill('Annie')
+  await button('Save').click()
+  await button('Someone else playing?').click()
+  await has(entry, 'Your name on the board')
+  await page.waitForFunction(() => (window as any).scores.player === null)
+  await input.fill('Bo')
+  await page.waitForTimeout(700)
+  assert.equal(await input.inputValue(), 'Bo')
+})
+
+test('whatever a service answers, the form has room for it', async (t) => {
+  const { page, play, name, input, entry, button, serverIs } = await setup(t, { expected: DOWN, body: '<div style="width: 300px"><score-panel layout="stack"></score-panel></div>' })
+  await play({ points: 500 })
+  await name('Ann')
+  await page.waitForTimeout(400)
+  const top = () => page.evaluate(() => document.querySelector('score-panel')!.shadowRoot!.querySelector('score-board')!.getBoundingClientRect().top)
+  const before = await top()
+  await button('Change name').click()
+  await input.fill('Anna')
+  await serverIs({ down: true })
+  await button('Save').click()
+  await has(entry, 'Scores are napping')
+  await page.waitForTimeout(400)
+  assert.ok(Math.abs(await top() - before) < .1, `${before} and ${await top()}`)
+})
+
+test('the board stays still when a name is refused below the names of others', async (t) => {
+  const { page, play, name, input, entry } = await setup(t, { body: '<div style="width: 420px"><score-panel layout="stack"></score-panel></div>' })
+  for (const [index, who] of ['Bartholomew', 'Cassiopeia', 'Dominique'].entries()) {
+    await play({ points: 500 + index })
+    await name(who)
+    await page.evaluate(() => (window as any).scores.newPlayer())
+  }
+  await play({ points: 600 })
+  await page.waitForTimeout(400)
+  const top = () => page.evaluate(() => document.querySelector('score-panel')!.shadowRoot!.querySelector('score-board')!.getBoundingClientRect().top)
+  const before = await top()
+  await input.fill('!')
+  await input.press('Enter')
+  await has(entry, 'Use 2 to 16 letters')
+  await page.waitForTimeout(400)
+  assert.ok(Math.abs(await top() - before) < .1, `${before} and ${await top()}`)
+})
+
+test('a game that keeps the release of Enter to itself gets the name a little later', async (t) => {
+  const { page, play, input, entry } = await setup(t)
+  await page.evaluate(() => addEventListener('keyup', (event) => event.stopPropagation(), { capture: true }))
+  await play({ points: 500 })
+  await input.fill('Ann')
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('a')
+  await page.waitForFunction(() => (window as any).scores.player?.name, undefined, { timeout: 7000 })
+  await has(entry, 'Playing as Anna') // what is in the box then
 })
 
 test('holding Enter on any link in the form does not leak repeats or act twice', async (t) => {

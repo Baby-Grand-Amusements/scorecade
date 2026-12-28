@@ -9,15 +9,20 @@ The results screen now keeps completely still. All of this came from adding Scor
 **To change:** nothing has to. If you placed the form or the board yourself so that the board doesn't move, you can take that out again.
 
 - **Changed:** the board in a `<score-panel>` stays where it is when the name form closes, or has something to say about a name. The form keeps its room instead.
-- **Changed:** a name is saved when Enter is let go. The new row, the rank and the closing form then arrive in the same frame, or after 0.8 seconds at most if the scores are slow. They used to come one after the other.
+- **Changed:** a name is saved when Enter is let go. The new row, the rank and the closing form then arrive in the same frame. They used to come one after the other. If the board is slow to load, the form waits for it for 0.8 seconds at most.
 - **Changed:** what is wrong with a name takes the place of the line below the box, and is shorter: "Use 2 to 16 letters from A to Z."
+- **Changed:** the plain script may now be up to 18 KB. It is about half a kilobyte bigger than before.
 - **New:** the parts `form-box` and `board-box`, for the frame around only one of them. `box` is still both.
 - **Fixed:** for as long as Enter was down, the form showed the links of the "Change name" form, such as "Remove my scores", before it closed. With many other players, the panel also got a line taller.
 - **Fixed:** with the name form beside the board, the panel got smaller when a name was saved, if others had played in the same browser.
-- **Fixed:** a finger that was still down when the round ended pressed whatever came up under it, such as "Skip".
+- **Changed:** until the name form has something to say, such as before the first round, the board gets all of the room, also when they stand side by side.
+- **Changed:** "Remove my scores" and the other links wait while a name is being saved, and then do their work.
+- **Fixed:** a finger that was still down when the round ended pressed whatever came up under it, such as "Skip", or opened the phone's keyboard. A letter that was still down got typed into the name box.
 - **Fixed:** if a game stretched the name form with a rule of its own, the panel got taller with each round, and browsers reported an error.
 - **Fixed:** rows that stayed the same went pale for a moment when another one came in or the period changed.
-- **Fixed:** after `scores.newPlayer()`, the name of the last player was still in the box.
+- **Fixed:** after `scores.newPlayer()`, the name of the last player could still be in the box.
+- **Fixed:** what was wrong with a name was still there after the next round.
+- **Fixed:** more `rows` while the form stands beside the board made browsers report an error.
 - **Fixed:** after a round without a score, the panel kept room for a name form that nobody could open.
 
 ## 0.1.0-beta.4

@@ -656,9 +656,215 @@ test('a form that a game stretches doesn’t make the panel taller each round', 
   assert.equal(new Set(heights).size, 1, String(heights))
 })
 
+test('a frame with a margin, or none at all, doesn’t upset the layout', async (t) => {
+  const css = (rule: string) => `${LOOK} ${rule}`
+  for (const rule of ['score-panel::part(form-box) { margin-bottom: 10px }', 'score-panel::part(box) { margin: 6px 0 }']) {
+    const { page, play, entry, input } = await setup(t, { body: `<div style="width: 440px"><score-panel layout="stack">${OWN}</score-panel></div>`, css: css(rule) })
+    await play({ points: 500 })
+    await page.waitForTimeout(200)
+    const stop = await record(page)
+    await input.fill('Ann')
+    await input.press('Enter')
+    await has(entry, 'Playing as Ann')
+    await page.waitForTimeout(300)
+    const frames = await stop()
+    assert.equal(sizes(frames).length, 1, `${rule}: ${sizes(frames)}`)
+    assert.equal(new Set(frames.map(({ board_top }) => Math.round(board_top))).size, 1, rule)
+  }
+  const { page, play } = await setup(t, { body: `<score-panel>${OWN}</score-panel>`, css: css('score-panel::part(form-box) { display: none }') })
+  await play({ points: 500 })
+  await page.waitForTimeout(300)
+  const idle = await page.evaluate(async () => {
+    let looks = 0
+    const { observe } = ResizeObserver.prototype
+    ResizeObserver.prototype.observe = function (...given) { looks++; return observe.apply(this, given) }
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    ResizeObserver.prototype.observe = observe
+    return { looks, room: getComputedStyle(document.querySelector('score-panel')!.shadowRoot!.querySelector('.scores')!).minHeight }
+  })
+  assert.equal(idle.looks, 0)
+  assert.ok(parseFloat(idle.room) > 100, idle.room)
+})
+
+test('frames as tall as what is around them don’t make the panel grow', async (t) => {
+  for (const [rule, more] of [['height: 100%', ''], ['height: 100%', 'main'], ['min-height: 100%', 'score-panel'], ['height: 100%', 'score-panel::part(scores)']]) {
+    const css = `${LOOK} score-panel::part(box) { ${rule} } ${more || 'main'} { ${more ? 'position: relative' : ''} }`
+    const { page, play } = await setup(t, { body: `<main><score-panel>${OWN}</score-panel></main>`, css })
+    const height = () => page.evaluate(() => document.querySelector('score-panel')!.offsetHeight)
+    await play({ points: 500 })
+    await page.waitForTimeout(200)
+    const before = await height()
+    await page.waitForTimeout(300)
+    assert.equal(await height(), before, `${rule} ${more}`)
+  }
+})
+
+test('a frame that a game takes away leaves the form above the board', async (t) => {
+  const { page, play } = await setup(t, { body: `<score-panel>${OWN}</score-panel>`, css: `${LOOK} score-panel::part(form-box) { display: contents }` })
+  await play({ points: 500 })
+  await page.waitForTimeout(300)
+  const [save, board] = await page.evaluate(() => {
+    const root = document.querySelector('score-panel')!.shadowRoot!
+    return [root.querySelector('score-entry')!.shadowRoot!.querySelector('.main')!.getBoundingClientRect().bottom, root.querySelector('score-board')!.getBoundingClientRect().top]
+  })
+  assert.ok(save! < board!, `${save} and ${board}`)
+})
+
+test('nothing slides when the panel opens', async (t) => {
+  const body = (attribute = '') => `<score-panel layout="stack" ${attribute}>${OWN}</score-panel>`
+  const tops = async (page: Page, open: () => Promise<unknown>) => {
+    const stop = await record(page)
+    await open()
+    await page.waitForTimeout(400)
+    return [...new Set((await stop()).map(({ board_top }) => Math.round(board_top)).filter(Boolean))]
+  }
+  const { page, play } = await setup(t, { body: body(), css: LOOK })
+  await page.waitForTimeout(200)
+  await page.evaluate(() => { ((window as any).away = document.querySelector('score-panel')!).remove() })
+  await page.waitForTimeout(100)
+  await play({ points: 500 })
+  const back = await tops(page, () => page.evaluate(() => { document.body.append((window as any).away) }))
+  assert.equal(back.length, 1, `put back on the page: ${back}`)
+  const other = await setup(t, { body: body('no-scores'), css: LOOK })
+  await other.page.waitForTimeout(200)
+  await other.play({ points: 500 })
+  await other.page.waitForTimeout(200)
+  const come = await tops(other.page, () => other.panel.evaluate((element) => element.removeAttribute('no-scores')))
+  assert.equal(come.length, 1, `when the scores come: ${come}`)
+})
+
+test('more rows while the form stands beside the board', async (t) => {
+  const { page, play, known, panel } = await setup(t, { body: `<score-panel layout="stack">${OWN}</score-panel>`, css: LOOK + BESIDE })
+  await known()
+  await play({ points: 600 })
+  for (const rows of ['3', '12', '20']) {
+    await panel.evaluate((element, rows) => element.setAttribute('rows', rows), rows)
+    await page.waitForTimeout(100)
+  }
+  const { form, board } = await page.evaluate(() => {
+    const [form, board] = ['score-entry', 'score-board'].map((name) => document.querySelector('score-panel')!.shadowRoot!.querySelector(name)!.getBoundingClientRect().height)
+    return { form, board }
+  })
+  assert.equal(form, board) // and no error from the browser, which every test checks
+})
+
+test('with nothing to say yet, the form takes no room from the board', async (t) => {
+  const { page, play } = await setup(t, { body: `<score-panel layout="stack"></score-panel>`, css: LOOK + BESIDE })
+  const board = (page: Page) => page.evaluate(() => {
+    const [all, board] = ['.scores', 'score-board'].map((name) => document.querySelector('score-panel')!.shadowRoot!.querySelector(name)!.getBoundingClientRect())
+    return { left: board!.left - all!.left, top: board!.top - all!.top, width: Math.round(board!.width / all!.width * 100) }
+  })
+  await page.waitForTimeout(200)
+  assert.deepEqual(await board(page), { left: 0, top: 0, width: 100 }, 'before the first round, beside')
+  await page.evaluate(() => (window as any).scores.start().finish({}))
+  await page.waitForTimeout(200)
+  assert.deepEqual(await board(page), { left: 0, top: 0, width: 100 }, 'after a round without a score, beside')
+  await page.addStyleTag({ content: 'score-panel::part(scores) { flex-direction: column !important }' })
+  await page.waitForTimeout(200)
+  const comes = async ({ page, play }: Pick<Awaited<ReturnType<typeof setup>>, 'page' | 'play'>) => {
+    assert.deepEqual(await board(page), { left: 0, top: 0, width: 100 }, 'below')
+    const stop = await record(page)
+    await page.waitForTimeout(100)
+    await play({ points: 500 })
+    await page.waitForTimeout(500)
+    const frames = await stop()
+    const tops = frames.map(({ board_top }) => board_top)
+    assert.ok(tops.at(-1)! > tops[0]! + 100, `then there is a form: ${tops}`)
+    assert.ok(new Set(tops.map(Math.round)).size > 3, `which comes smoothly: ${tops}`)
+    return sizes(frames)
+  }
+  const grown = await comes({ page, play })
+  assert.ok(grown.length > 3, `the panel grows smoothly too: ${grown}`)
+  const other = await setup(t, { body: `<score-panel layout="stack"></score-panel>`, css: LOOK })
+  await other.page.waitForTimeout(200)
+  const kept = await comes(other)
+  assert.equal(kept.length, 1, `in a panel that had room for it: ${kept}`)
+})
+
+test('a tap that ends the round by letting go presses nothing in the results', async (t) => {
+  const { page, play } = await setup(t, { phone: true, viewport: { width: 390, height: 844 }, body: `<score-panel>${OWN}</score-panel>`, css: LOOK })
+  await play({ points: 500 })
+  const at = await page.evaluate(() => {
+    const { x, y, width, height } = document.querySelector('#again')!.getBoundingClientRect()
+    ;(window as any).pressed = 0
+    document.querySelector('#again')!.addEventListener('click', () => (window as any).pressed++)
+    return [x + width / 2, y + height / 2] as const
+  })
+  for (const event of ['pointerup', 'touchend']) {
+    await page.evaluate((event) => {
+      const panel = document.querySelector('score-panel')!
+      panel.hidden = true
+      addEventListener(event, () => { panel.hidden = false }, { once: true })
+    }, event)
+    await page.waitForTimeout(100)
+    await page.touchscreen.tap(...at)
+    await page.waitForTimeout(400)
+    assert.equal(await page.evaluate(() => (window as any).pressed), 0, event)
+  }
+  await page.touchscreen.tap(...at)
+  await page.waitForFunction(() => (window as any).pressed === 1)
+})
+
+test('clicks work in a game that keeps every press to itself, from before the scores are there', async (t) => {
+  const greedy = `<script>addEventListener('pointerdown', (event) => event.stopImmediatePropagation(), true)</script>`
+  const { page, play, button } = await setup(t, { body: `${greedy}<button id="end">End</button><score-panel hidden>${OWN}</score-panel>`, css: LOOK })
+  await page.evaluate(() => document.querySelector('#end')!.addEventListener('click', () => { document.querySelector('score-panel')!.hidden = false }))
+  await play({ points: 500 })
+  await page.locator('#end').click()
+  await button('Skip').click()
+  await button('Skip').waitFor({ state: 'hidden' })
+})
+
+test('a tall frame around a form with nothing to say doesn’t cover the board', async (t) => {
+  const { page, board } = await setup(t, { body: `<score-panel>${OWN}</score-panel>`, css: `${LOOK} score-panel::part(form-box) { height: 200px }` })
+  await page.waitForTimeout(100)
+  await board.getByRole('button', { name: 'Week' }).click({ timeout: 2000 })
+})
+
+test('other letter sizes can put the scores beside the content or below it', async (t) => {
+  const { page, play } = await setup(t, { body: `<div style="width: 700px"><score-panel>${OWN}</score-panel></div>`, css: LOOK })
+  await play({ points: 500 })
+  const beside = () => place(page).then(({ own, scores }) => scores.left >= own.left + own.width)
+  for (const [size, side] of [['16px', true], ['24px', false], ['15px', true], ['30px', false]] as const) {
+    await page.evaluate((size) => document.querySelector('score-panel')!.style.setProperty('--score-size', size), size)
+    await page.waitForTimeout(100)
+    assert.equal(await beside(), side, size) // and no error from the browser, which every test checks
+  }
+})
+
+test('real clicks always work, whatever the page does with them', async (t) => {
+  const { page, play, button } = await setup(t, { body: `<label for="sound">Sound</label><score-panel>${OWN}<input type="checkbox" id="sound"></score-panel>`, css: LOOK })
+  await page.evaluate(() => {
+    ;(window as any).pressed = 0
+    document.querySelector('#again')!.addEventListener('click', () => (window as any).pressed++)
+    addEventListener('pointerdown', (event) => event.stopPropagation(), { capture: true })
+  })
+  await play({ points: 500 })
+  await page.locator('#again').click()
+  await page.evaluate(() => document.querySelector('#again')!.dispatchEvent(new MouseEvent('click', { detail: 1, bubbles: true })))
+  assert.equal(await page.evaluate(() => (window as any).pressed), 2)
+  await page.getByText('Sound').click()
+  assert.equal(await page.locator('#sound').isChecked(), true)
+  await button('Skip').click()
+  await button('Skip').waitFor({ state: 'hidden' })
+})
+
+test('a letter still down from play isn’t typed into the name box', async (t) => {
+  const { page, play, open, input } = await setup(t)
+  await page.keyboard.down('d')
+  await play({ points: 500 })
+  await open()
+  await input.click()
+  await page.keyboard.down('d')
+  await page.keyboard.down('d')
+  await page.keyboard.up('d')
+  await page.keyboard.type('Add')
+  assert.equal(await input.inputValue(), 'Add')
+})
+
 test('a finger still down from play doesn’t press what comes up under it', async (t) => {
   if (process.env.BROWSER === 'webkit') return t.skip('Only Chromium can be told to hold a finger down')
-  const { page, play, open, entry, button } = await setup(t, { phone: true, viewport: { width: 390, height: 844 } })
+  const { page, play, open, entry, button, focused } = await setup(t, { phone: true, viewport: { width: 390, height: 844 } })
   await play({ points: 500 })
   await open()
   const box = (await button('Skip').boundingBox())!
@@ -666,13 +872,43 @@ test('a finger still down from play doesn’t press what comes up under it', asy
   const finger = await page.context().newCDPSession(page)
   const touch = (type: string, touchPoints: object[]) => finger.send('Input.dispatchTouchEvent', { type, touchPoints } as any)
   const at = [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }]
+  const late = async (box: { x: number; y: number; width: number; height: number }) => {
+    await touch('touchStart', [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }])
+    await play({ points: 600 })
+    await open()
+    await page.waitForTimeout(100)
+    await touch('touchEnd', [])
+    await page.waitForTimeout(100)
+  }
+  await late(box)
+  assert.ok(await button('Skip').isVisible(), 'it was not skipped')
+  const name = (await entry.getByRole('textbox').boundingBox())!
+  await page.evaluate(() => document.querySelector('dialog')!.close())
+  await late(name)
+  assert.notEqual(await focused(), 'name', 'the keyboard stays away')
+  await page.evaluate(() => { // some games take the whole screen off the page
+    const dialog = document.querySelector('dialog')!
+    dialog.close()
+    dialog.remove()
+    ;(window as any).open2 = () => { document.body.append(dialog); dialog.showModal() }
+  })
   await touch('touchStart', at)
-  await play({ points: 600 })
-  await open()
+  await play({ points: 700 })
+  await page.evaluate(() => (window as any).open2())
   await page.waitForTimeout(100)
   await touch('touchEnd', [])
   await page.waitForTimeout(100)
-  assert.ok(await button('Skip').isVisible(), 'it was not skipped')
+  assert.ok(await button('Skip').isVisible(), 'nor after it was away')
+  await page.evaluate(() => { // a round that ends by letting go, as with a slingshot
+    const dialog = document.querySelector('dialog')!
+    dialog.close()
+    addEventListener('pointerup', () => dialog.showModal(), { once: true })
+  })
+  await play({ points: 800 })
+  await touch('touchStart', at)
+  await touch('touchEnd', [])
+  await page.waitForTimeout(100)
+  assert.ok(await button('Skip').isVisible(), 'nor when letting go opened it')
   await touch('touchStart', at)
   await touch('touchEnd', [])
   await button('Skip').waitFor({ state: 'hidden' })
