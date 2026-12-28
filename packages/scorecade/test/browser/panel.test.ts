@@ -208,20 +208,23 @@ test('a panel that is already on screen never disappears', async (t) => {
 test('a panel that is only put on the page when the round ends opens complete too', async (t) => {
   const { page, known, serverIs } = await setup(t, { body: '<main></main>', css: LOOK })
   await known()
-  for (const [delay, points] of [[150, 900], [0, 950]] as const) {
+  // Right after finish is called, once it is done, and right before it is called.
+  for (const [when, delay, points] of [['after', 150, 900], ['done', 0, 950], ['before', 150, 975], ['before', 0, 1000]] as const) {
     await serverIs({ delay })
     await page.evaluate(() => document.querySelector('main')!.replaceChildren())
     const stop = await record(page)
-    await page.evaluate(async ([OWN, points, delay]) => {
+    await page.evaluate(async ([OWN, points, when]) => {
       const main = document.querySelector('main')!
+      const put = () => { main.innerHTML = `<score-panel>${OWN}</score-panel>` }
+      if (when === 'before') put()
       const finished = (window as any).play({ points })
-      if (!delay) await finished // as frameworks do: before the scores are in, or some time after
-      main.innerHTML = `<score-panel>${OWN}</score-panel>`
-    }, [OWN, points, delay] as const)
+      if (when === 'done') await finished
+      if (when !== 'before') put()
+    }, [OWN, points, when] as const)
     await page.waitForTimeout(600)
     const frames = (await stop()).filter(({ visible }) => visible)
     assert.ok(frames.length > 5, `${frames.length} frames`)
-    assert.deepEqual([...new Set(frames.map(({ says, rows }) => `${says} ${rows}`))], [`You're #1 today. New best! 1Ann you${points}`])
+    assert.deepEqual([...new Set(frames.map(({ says, rows }) => `${says} ${rows}`))], [`You're #1 today. New best! 1Ann you${points.toLocaleString('en-US')}`], `${when}, ${delay} ms`)
   }
 })
 

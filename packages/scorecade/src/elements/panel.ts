@@ -88,7 +88,8 @@ export class ScorePanel extends ScoresElement {
     if ((!finishing && !scores.latest) || this.hasAttribute('no-scores')) return
     // Put on the page for a run that has just ended, so it is held back until it is complete as well.
     this.#view.finishing()
-    if (!finishing) soon(this.#view.ready([])).then(() => this.#view.finished())
+    // Unless another run ends in the meantime, which then says itself when it is ready.
+    if (!finishing) soon(this.#view.ready([])).then(() => inside(scores).finishing || this.#view.finished())
   }
 
   protected leave(scores: Scores) {

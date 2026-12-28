@@ -10,10 +10,12 @@ Everything here came from adding Scorecade to three real games.
 
 - **New:** `best` on a board takes the best score that your game kept before it had one. A lower score isn't called a new best any more.
 - **Fixed:** someone who took over with "Someone else playing?" saw the rank of whoever played before them.
+- **Fixed:** a panel put on the page right before `finish()` was called showed the last round first, from the second round on.
 - **Fixed:** a key pressed during play and let go in the name box stayed down for the game.
 - **Fixed:** your own content inside `<score-panel>` changed size if it was sized in `cqw` or with `@container`.
 - **Better:** an empty `<score-panel>`, for a game that draws its results on a canvas, leaves no gap where the content would be.
 - **Better:** the panel is no taller for five players than for one.
+- **Better:** when the scores can't be reached, "Scores are napping" is there once and not twice.
 - **Better:** buttons are at least 24 pixels high on a touch screen, however small the letters.
 - **Documented:** how to put Scorecade inside a game that is one file, and the usual wording of every text.
 - The plain script may now be up to 17 KB, and is about 180 bytes bigger than before.
