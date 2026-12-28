@@ -59,8 +59,11 @@ const OURS = ['keydown', 'keypress', 'pointerdown', 'mousedown', 'touchstart', '
 export function keepInside(element: HTMLElement) {
   for (const type of OURS) element.addEventListener(type, (event) => event.stopPropagation(), { passive: true })
   const pressed = new Set<string>()
+  let released: Event // one of them. Decided before a component hears of it, since that may move the focus.
   element.addEventListener('keydown', ({ code }) => pressed.add(code))
-  element.addEventListener('keyup', (event) => pressed.delete(event.code) && event.stopPropagation())
+  element.addEventListener('keyup', (event) => { if (pressed.delete(event.code)) released = event }, true)
+  element.addEventListener('keyup', (event) => event === released && event.stopPropagation())
+  element.addEventListener('focusout', () => pressed.clear()) // the rest is let go elsewhere
 }
 
 // Tells the panel around it that a component is done with the keyboard. It stays inside the panel.

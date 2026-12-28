@@ -104,6 +104,20 @@ for (const [what, press] of stuck)
     await input.waitFor({ state: 'hidden', timeout: 2_000 })
   })
 
+test('a key that was still down when the player left the name box is the game’s again', async (t) => {
+  const { page, play, input } = await setup(t)
+  await play({ points: 500 })
+  await input.focus()
+  await page.keyboard.down('a')
+  await input.blur()
+  await page.keyboard.up('a')
+  await listen(page)
+  await page.keyboard.down('a')
+  await input.focus()
+  await page.keyboard.up('a')
+  assert.ok((await heard(page)).includes('keyup a'))
+})
+
 test('a key pressed in the game and let go in the name box is let go in the game too', async (t) => {
   const { page, play, input } = await setup(t)
   await play({ points: 500 })
