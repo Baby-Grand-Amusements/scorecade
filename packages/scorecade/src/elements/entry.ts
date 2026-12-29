@@ -69,7 +69,6 @@ export class ScoreEntry extends ScoresElement {
       this.#others,
       this.#links = h('div', { class: 'links' }, this.#someoneElse, this.#forget)
     )
-    this.#arrange()
     this.#sure = h('div', { class: 'sure', hidden: true, role: 'group', 'aria-label': text.remove },
       h('p', {}, text.removeSure),
       h('div', { class: 'line' },
@@ -87,7 +86,7 @@ export class ScoreEntry extends ScoresElement {
 
   protected join(scores: Scores) {
     scores.addEventListener('change', this.#onChange)
-    this.#show()
+    this.changed()
     // Whatever changes before it is first seen, or along with it, needs no animation.
     this.#settled = false
     requestAnimationFrame(() => requestAnimationFrame(() => { this.#settled = true }))

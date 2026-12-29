@@ -149,7 +149,7 @@ function frame() {
 </score-panel>
 ```
 
-**Nothing in it moves** while a name is typed, refused or saved, or while the boards change. So there is always room for the name form, and for as many players as `rows` says. If something needs more, such as the names of a whole family, it grows and stays that way until it is closed.
+**Nothing in it moves** while a name is typed, refused or saved, or while the boards change. So there is always room for the name form, unless it is `compact`, and for as many players as `rows` says. If something needs more, such as the names of a whole family, it grows and stays that way until it is closed.
 
 **On a low screen,** such as a phone held sideways, ask for fewer `rows`, or put the name form beside the board:
 
@@ -174,7 +174,7 @@ addEventListener('keydown', (event) => {
 
 **If a tap anywhere starts the next round,** skip the one that only puts a phone's keyboard away, or the name is gone: `if (document.activeElement === panel) return panel.blur()`.
 
-Two smaller tags are there for your own layouts: `<score-board>` is just the board, for a page of high scores, and shows 10 rows. `<score-entry>` is just the result and the name form. The board takes the same `board`, `period`, `rows` and `game`, and the form takes `game`. On their own they don't wait for each other, keep their height or give the keyboard back. Only the panel does that.
+Two smaller tags are there for your own layouts: `<score-board>` is just the board, for a page of high scores, and shows 10 rows. `<score-entry>` is just the result and the name form. The board takes the same `board`, `period`, `rows` and `game`, and the form takes `compact` and `game`. On their own they don't wait for each other, keep their height or give the keyboard back. Only the panel does that.
 
 ## Make it yours
 
@@ -205,7 +205,7 @@ Restyle one piece with `::part()`, as in `score-panel::part(title) { color: toma
 
 - The panel: `content`, `scores`, `after`, and `box` for the frame around the form and the board. For only one of them, use `form-box` or `board-box`.
 - The board: `head` (the line with the title and the tabs), `title`, `tabs`, `tab`, `selected` (the tab that is on), `row`, `me` (the player's own row), `rank`, `name`, `you`, `value`, `message`. For taller rows, give `rank`, `name` and `value` some padding.
-- Every other row is `even`, as in `score-panel::part(even) { background: #eef }`. Rows that nobody has taken yet are `blank` and can't be seen. With `score-panel::part(blank) { visibility: visible }` the stripes go all the way down.
+- Every other row is `even`, as in `score-panel::part(even) { background: #eef }`. Rows that nobody has taken yet are `blank` and can't be seen. With `score-panel::part(blank) { visibility: inherit }` the stripes go all the way down. Put your rule for `me` after the one for `even`, or the player's own row loses its look in every other place.
 - The name form: `form`, `label`, `input`, `button`, `link`, `hint` (the small line below the name), `player` ("Playing as Ann"), `message`. For only one kind of message, use `result` or `problem`.
 
 **One frame around everything** looks calmer than a frame in a frame. If the panel is in a box of its own, take away the others: `score-panel::part(box) { padding: 0; border: 0; background: none }`.

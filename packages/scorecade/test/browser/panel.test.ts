@@ -1222,12 +1222,13 @@ test('its settings reach the board inside, which opens on the board just played'
   await play({ time: 5_000 })
   await open()
   assert.equal(await caption(), 'Fastest lap, Today')
-  assert.equal(await board.locator('tfoot tr').count(), 6) // five rows, and one for the player's own
+  const spare = board.locator('.box > .rows > table > tfoot > tr') // not those fading out
+  assert.equal(await spare.count(), 6) // five rows, and one for the player's own
   await panel.evaluate((element) => {
     for (const [name, value] of Object.entries({ board: 'count', period: 'all', rows: '3' })) element.setAttribute(name, value)
   })
   assert.equal(await caption(), 'Rounds, All time')
-  assert.equal(await board.locator('tfoot tr').count(), 4)
+  assert.equal(await spare.count(), 4)
 })
 
 test('variables and parts restyle everything inside it', async (t) => {
@@ -1376,16 +1377,93 @@ test('every piece has a part of its own, also the tab that is on and every other
 })
 
 test('stripes can go on through the rows that nobody has taken, which can’t be seen otherwise', async (t) => {
-  for (const [css, seen] of [['', 'hidden'], ['score-board::part(blank) { visibility: visible }', 'visible']] as const) {
+  for (const [css, seen] of [['', 'hidden'], ['score-board::part(blank) { visibility: inherit }', 'visible']] as const) {
     const { board } = await setup(t, { body: '<score-board rows="3"></score-board>', css: `${css} score-board::part(even) { background: rgb(0, 200, 0) }` })
     await has(board, 'No scores yet')
-    const rows = await board.locator('tfoot tr').evaluateAll((all) => all.map((row) => {
+    const rows = await board.locator('.box > .rows > table > tfoot > tr').evaluateAll((all) => all.map((row) => { // not those fading out
       const cell = getComputedStyle(row.firstElementChild!)
       return [cell.visibility, getComputedStyle(row).backgroundColor, cell.borderTopColor]
     }))
     const [none, green] = ['rgba(0, 0, 0, 0)', 'rgb(0, 200, 0)']
     assert.deepEqual(rows, [none, green, none, green].map((background) => [seen, background, none]))
   }
+})
+
+test('compact: turned on or off while it is off the page, it still counts', async (t) => {
+  for (const tag of ['score-panel', 'score-entry']) {
+    const { page, play, button, input } = await setup(t, { body: `<${tag}></${tag}>`, css: LOOK })
+    await play({ points: 500 })
+    const change = () => page.evaluate((tag) => {
+      const element = document.querySelector(tag)!
+      element.remove()
+      element.toggleAttribute('compact')
+      document.body.append(element)
+    }, tag)
+    await change()
+    assert.ok(await button('Skip').isVisible(), tag)
+    assert.equal(await input.getAttribute('placeholder'), 'Your name', tag)
+    await change()
+    assert.ok(await button('Skip').isVisible(), tag)
+    assert.equal(await input.getAttribute('placeholder'), null, tag)
+  }
+})
+
+test('a message with a frame of its own can only be seen while it says something', async (t) => {
+  const { page, play, input, entry } = await setup(t, {
+    body: `<score-panel>${OWN}</score-panel>`,
+    css: `${LOOK} score-panel::part(result), score-panel::part(problem) { margin: 3px; padding: 4px; border: 2px solid; background: rgb(200, 0, 0); box-shadow: 0 0 2px }`
+  })
+  const frame = (part: string) => entry.evaluate((element, part) => {
+    const all = [...element.shadowRoot!.querySelectorAll(`[part~=${part}]`)].filter((one) => getComputedStyle(one).visibility === 'visible')
+    const { margin, padding, borderTopWidth, backgroundColor, boxShadow } = getComputedStyle(all[0]!)
+    return [all.length, margin, padding, borderTopWidth, backgroundColor, boxShadow === 'none']
+  }, part)
+  const none = [1, '0px', '0px', '0px', 'rgba(0, 0, 0, 0)', true]
+  const seen = [1, '3px', '4px', '2px', 'rgb(200, 0, 0)', false]
+  assert.deepEqual(await frame('result'), none)
+  await play({ points: 500 })
+  await atRest(page)
+  assert.deepEqual(await frame('result'), seen)
+  assert.deepEqual(await frame('problem'), none)
+  await input.fill('!')
+  await input.press('Enter')
+  await has(entry, 'Use 2 to 16 letters')
+  assert.deepEqual(await frame('problem'), seen)
+})
+
+test('an empty place takes no room, whatever its look', async (t) => {
+  const { play, panel } = await setup(t, {
+    body: '<score-panel></score-panel>', css: `${LOOK} score-panel::part(content), score-panel::part(after) { display: flex; padding: 9px }`
+  })
+  await play({ points: 500 })
+  assert.deepEqual(await panel.evaluate((element) => [...element.shadowRoot!.querySelectorAll('[part=content], [part=after]')].map((place) => getComputedStyle(place).display)), ['none', 'none'])
+})
+
+test('a stripe doesn’t blink when someone takes its row', async (t) => {
+  const { page, play, name, board, rival } = await setup(t, {
+    body: `<score-panel board="points" rows="3">${OWN}</score-panel>`,
+    css: `${LOOK} score-panel::part(blank) { visibility: inherit } score-panel::part(even) { background: rgb(0, 200, 0) }`
+  })
+  await rival('Bo', 900)
+  await play({ points: 500 })
+  await atRest(page)
+  // What covers the second row at its emptiest: 1 is a stripe that can be seen all the time.
+  await board.evaluate((element) => {
+    const seen: number[] = ((window as any).cover = [])
+    const look = () => {
+      const rows = [...element.shadowRoot!.querySelectorAll('tr[part~=even]')].filter((row) => row.getBoundingClientRect().height)
+      const top = Math.min(...rows.map((row) => row.getBoundingClientRect().top))
+      const see = (row: Element) => { let all = 1; for (let one: Element | null = row; one; one = one.parentElement) all *= Number(getComputedStyle(one).opacity); return getComputedStyle(row).visibility === 'visible' ? all : 0 }
+      seen.push(1 - rows.filter((row) => Math.abs(row.getBoundingClientRect().top - top) < 2).reduce((left, row) => left * (1 - see(row)), 1))
+      requestAnimationFrame(look)
+    }
+    look()
+  })
+  await name('Ann')
+  await has(board, 'Ann')
+  await page.waitForTimeout(400)
+  const cover: number[] = await page.evaluate(() => (window as any).cover)
+  assert.ok(cover.length > 10 && Math.min(...cover) > 0.7, `${Math.min(...cover)}`)
 })
 
 test('the frames around the form and the board can be styled apart, or together', async (t) => {

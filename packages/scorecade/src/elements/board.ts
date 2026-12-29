@@ -253,7 +253,7 @@ export class ScoreBoard extends ScoresElement {
   // The old rows fade out over the new ones as those fade in. Those that stay the same don't, or they would go
   // pale for a moment.
   #replace(lines: Line[], message: string[]) {
-    const before = [this.#message.cloneNode(true) as HTMLElement, ...this.#body.children as unknown as HTMLElement[]]
+    const before = [this.#message.cloneNode(true) as HTMLElement, ...[this.#body, this.#spare].flatMap(({ children }) => [...children] as HTMLElement[])]
     const old = h('div', { class: 'rows ghost', 'aria-hidden': 'true' },
       before[0]!, h('table', {}, h('tfoot', {}, ...before.slice(1))))
     const { you } = inside(this.#scores).text
