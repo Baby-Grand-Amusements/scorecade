@@ -26,7 +26,7 @@ score-panel {
 Three come with it, to use or to copy: `scorecade/themes/plain.css`, `neon.css` and `pixel.css`.
 
 ```html
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/scorecade@0.1.0-beta.6/themes/neon.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/scorecade@0.1.0-beta.7/themes/neon.css">
 ```
 
 With a bundler, import it instead: `import 'scorecade/themes/neon.css'`.
