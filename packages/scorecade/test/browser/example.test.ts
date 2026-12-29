@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import type { Page } from 'playwright'
 import { cells, has, type Lab, startLab } from '../helpers/browser.ts'
-import { blocksIn } from '../helpers/readme.ts'
+import { blocksIn, frontPage, readme } from '../helpers/readme.ts'
 
 const plain = fileURLToPath(new URL('../../dist/scorecade.js', import.meta.url))
 const example = new URL('../../../../examples/plain/index.html', import.meta.url).href
@@ -77,7 +77,7 @@ for (const phone of [false, true])
     assert.deepEqual(await cells(rows), [['1', 'Ann you', String(Math.max(first, await total()))]])
   })
 
-// The quick start, exactly as the README has it.
+// The quick start, exactly as the README and the front page have it.
 
 const GAME = `
   window.showResults = () => document.querySelector('dialog').showModal()
@@ -91,18 +91,17 @@ async function works(page: Page) {
   await has(page.locator('score-board tbody tr'), '18,450')
 }
 
-test('the README’s quick start works as it is written', async (t) => {
-  const [html] = blocksIn('html')
-  const [css] = blocksIn('css')
-  const [js] = blocksIn('js')
-  const page = await open(t, lab.page(`<!doctype html><title>Game</title><style>${css}</style>${html}
+for (const [name, text] of Object.entries({ README: readme, 'front page': frontPage })) test(`the ${name}’s quick start works as it is written`, async (t) => {
+  const [html] = blocksIn('html', text)
+  const [js] = blocksIn('js', text)
+  const page = await open(t, lab.page(`<!doctype html><title>Game</title>${html}
     <script type="importmap">{ "imports": { "scorecade": "/scorecade.js" } }</script>
     <script>${GAME}</script><script type="module">${js}</script>`))
   await works(page)
 })
 
 test('so does its version without a build step', async (t) => {
-  const [html, script] = blocksIn('html')
+  const [html, script] = blocksIn('html', readme)
   const address = /src="(https:[^"]+)"/.exec(script!)![1]!
   const { version } = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'))
   assert.equal(address, `https://cdn.jsdelivr.net/npm/scorecade@${version}/dist/scorecade.js`)
