@@ -9,8 +9,8 @@ export const css = `
   color: var(--score-text, #1c1c1f); background: var(--score-surface, #fff);
   border: 1px solid var(--score-line, #d8d8df); border-radius: var(--score-radius, 8px);
 }
-/* Whatever a game does to the frame. Not its height, which may be on its way here. */
-.empty { margin: 0 !important; padding: 0 !important; min-height: 0 !important; border: 0 !important; background: none !important; box-shadow: none !important }
+/* Whatever a game does to the frame, or to a message that says nothing. Not its height, which may be on its way here. */
+.empty, p:empty { margin: 0 !important; padding: 0 !important; min-height: 0 !important; border: 0 !important; background: none !important; box-shadow: none !important }
 .head, .line, .links { display: flex; flex-wrap: wrap; align-items: center; gap: calc(var(--score-gap, 12px) / 2) }
 .rows, .note { display: grid }
 .rows > *, .note > * { grid-area: 1 / 1; min-width: 0 }
@@ -20,7 +20,6 @@ export const css = `
 .stale { opacity: .4; transition: opacity .2s .15s }
 .soon { animation: soon .2s .4s both }
 @keyframes soon { from { opacity: 0 } }
-[part~=result]:empty, #problem:empty { margin: 0 !important; padding: 0 !important; border: 0 !important; background: none !important; box-shadow: none !important }
 .ghost, .empty { pointer-events: none !important }
 .head { justify-content: space-between; margin-bottom: calc(var(--score-gap, 12px) / 2) }
 .title, .which, label, .me td { font-weight: 700 }

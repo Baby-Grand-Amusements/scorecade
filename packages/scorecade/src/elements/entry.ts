@@ -124,11 +124,13 @@ export class ScoreEntry extends ScoresElement {
     // Nobody without a name can open it after a round without a score.
     const { latest, player } = this.#scores
     if (this.empty ? latest : this.#compact && (player || (latest && !this.#sending && latest.status !== 'needs-name'))) return 0
-    return heightOf(this.#box, (copy) => {
+    // Or with what it says to a player, if that wraps and is taller. A name can have 16 letters.
+    return Math.max(...[true, false].map((asks) => heightOf(this.#box, (copy) => {
       const [result, form, sure, known] = copy.children as unknown as HTMLElement[]
       copy.className = 'box'
       result!.textContent ||= this.#text.askName
-      form!.hidden = false
+      known!.firstElementChild!.textContent = fill(this.#text.playingAs, { name: 'n'.repeat(16) })
+      form!.hidden = !asks
       const links = form!.lastElementChild as HTMLElement
       if (!this.#compact) {
         links.hidden = false
@@ -136,8 +138,9 @@ export class ScoreEntry extends ScoresElement {
         for (const link of links.children) (link as HTMLElement).hidden = false
       }
       ;(links.previousElementSibling as HTMLElement).hidden = true
-      sure!.hidden = known!.hidden = true
-    })
+      known!.hidden = asks
+      sure!.hidden = true
+    })))
   }
 
   /** It has nothing to say. */
