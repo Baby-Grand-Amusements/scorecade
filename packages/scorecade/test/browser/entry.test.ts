@@ -417,7 +417,7 @@ test('finish a run, choose a name, see the rank, and the board marks your row', 
   await has(rows, 'Ann')
   assert.deepEqual(await cells(rows), [['1', 'Ann you', '500'], ['2', 'Zed', '300']])
   assert.equal(await rows.nth(0).getAttribute('part'), 'row me')
-  assert.equal(await rows.nth(1).getAttribute('part'), 'row')
+  assert.equal(await rows.nth(1).getAttribute('part'), 'row even')
 })
 
 test('with two boards, it says which of them has a new best', async (t) => {

@@ -170,7 +170,7 @@ test('the README lists every variable, part and setting there is, and nothing th
   const parts = listed(/part: "([a-z ]+)"/g, code).flatMap((names) => names.split(' '))
   const section = /### Parts\n(.*?)\n#/s.exec(readme)![1]!
   const renamed = [...code.matchAll(/box: ([a-z-]+)/g)].map((match) => match[1]!)
-  assert.deepEqual(listed(/`([a-z][a-z-]*)`/g, section), [...new Set([...parts, ...renamed, 'me', 'row'])].sort())
+  assert.deepEqual(listed(/`([a-z][a-z-]*)`/g, section), [...new Set([...parts, ...renamed, 'row', 'even', 'me', 'blank', 'selected'])].sort())
   for (const key of listed(/text\.(\w+)/g, readme)) assert.ok(key in TEXT, key)
   const words = blocksIn('text').flatMap((block) => [...block.matchAll(/^(\w+): +(.+)$/gm)].map(([, key, usual]) => [key, usual]))
   assert.deepEqual(Object.fromEntries(words), TEXT)

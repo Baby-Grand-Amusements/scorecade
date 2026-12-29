@@ -59,7 +59,7 @@ Call `scores.start()` again for each new round. That's all of it.
 The plain script does the same, and defines `Scorecade`.
 
 ```html
-<script src="https://cdn.jsdelivr.net/npm/scorecade@0.1.0-beta.5/dist/scorecade.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/scorecade@0.1.0-beta.6/dist/scorecade.js"></script>
 <script>
   const scores = Scorecade.createScores({
     game: 'ann-space-race',
@@ -117,6 +117,7 @@ If you wait for `finish`, as above, the panel is complete the moment you show it
 | `period` | `today`, `week` or `all` |
 | `rows` | How many players to show. 5 unless you say so. A player further down gets a row of their own below them |
 | `layout` | Where the scores go: `side` puts them beside your content, `stack` below it. Otherwise beside it when the panel is at least 560 pixels wide, or more if the letters are bigger than usual. Beside the scores, your content stays in view while they scroll, so a close button in the corner above your content needs `z-index: 1` |
+| `compact` | A shorter name form, with Save and Skip next to the name. Room is kept for the form only when it will ask for a name, so otherwise the panel is only as tall as what it shows. It grows if a player wants to change their name |
 | `no-scores` | Shows only your own content, for a dialog that is also your pause or help screen, or comes between two levels. Add and remove it as you like |
 | `game` | Which game, if the page has more than one |
 
@@ -139,7 +140,16 @@ function frame() {
 }
 ```
 
-**Nothing in it moves** while a name is typed, refused or saved, or while the boards change. So there is always room for the name form, and for as many players as `rows` says. If something needs more, such as the names of a whole family, it grows and stays that way until it is closed.
+**What you want below the scores,** such as "Play again" at the bottom of the screen, gets `slot="after"`:
+
+```html
+<score-panel compact>
+  <h1>Game over</h1>
+  <button slot="after" autofocus>Play again</button>
+</score-panel>
+```
+
+**Nothing in it moves** while a name is typed, refused or saved, or while the boards change. So there is always room for the name form, unless it is `compact`, and for as many players as `rows` says. If something needs more, such as the names of a whole family, it grows and stays that way until it is closed.
 
 **On a low screen,** such as a phone held sideways, ask for fewer `rows`, or put the name form beside the board:
 
@@ -164,7 +174,7 @@ addEventListener('keydown', (event) => {
 
 **If a tap anywhere starts the next round,** skip the one that only puts a phone's keyboard away, or the name is gone: `if (document.activeElement === panel) return panel.blur()`.
 
-Two smaller tags are there for your own layouts: `<score-board>` is just the board, for a page of high scores, and shows 10 rows. `<score-entry>` is just the result and the name form. The board takes the same `board`, `period`, `rows` and `game`, and the form takes `game`. On their own they don't wait for each other, keep their height or give the keyboard back. Only the panel does that.
+Two smaller tags are there for your own layouts: `<score-board>` is just the board, for a page of high scores, and shows 10 rows. `<score-entry>` is just the result and the name form. The board takes the same `board`, `period`, `rows` and `game`, and the form takes `compact` and `game`. On their own they don't wait for each other, keep their height or give the keyboard back. Only the panel does that.
 
 ## Make it yours
 
@@ -193,9 +203,12 @@ Three themes come with it, to use or to copy: `scorecade/themes/plain.css`, `neo
 
 Restyle one piece with `::part()`, as in `score-panel::part(title) { color: tomato }`.
 
-- The panel: `content`, `scores`, and `box` for the frame around the form and the board. For only one of them, use `form-box` or `board-box`.
-- The board: `title`, `tabs`, `tab`, `row`, `me` (the player's own row), `rank`, `name`, `value`, `message`. For taller rows, give `rank`, `name` and `value` some padding.
-- The name form: `form`, `input`, `button`, `link`, `message`.
+- The panel: `content`, `scores`, `after`, and `box` for the frame around the form and the board. For only one of them, use `form-box` or `board-box`.
+- The board: `head` (the line with the title and the tabs), `title`, `tabs`, `tab`, `selected` (the tab that is on), `row`, `me` (the player's own row), `rank`, `name`, `you`, `value`, `message`. For taller rows, give `rank`, `name` and `value` some padding.
+- Every other row is `even`, as in `score-panel::part(even) { background: #eef }`. Rows that nobody has taken yet are `blank` and can't be seen. With `score-panel::part(blank) { visibility: inherit }` the stripes go all the way down. Put your rule for `me` after the one for `even`, or the player's own row loses its look in every other place.
+- The name form: `form`, `label`, `input`, `button`, `link`, `hint` (the small line below the name), `player` ("Playing as Ann"), `message`. For only one kind of message, use `result` or `problem`.
+
+**One frame around everything** looks calmer than a frame in a frame. If the panel is in a box of its own, take away the others: `score-panel::part(box) { padding: 0; border: 0; background: none }`.
 
 Small text in a row, such as the rank, has the color `--score-muted`. If you give the player's own row a dark background, set that as well: `score-panel::part(me) { background: #121833; --score-muted: #fff }`.
 
@@ -244,6 +257,7 @@ sentLater:      Saved on this device. It will be sent later.
 kept:           This score isn't on the board.
 staysWith:      That score stays with {name}.
 nameLabel:      Your name on the board
+nameHere:       Your name
 namePublic:     Everyone can see this. Don't use your full name.
 nameOnDevice:   Names stay on this device.
 nameFormat:     Use 2 to 16 letters from A to Z.
