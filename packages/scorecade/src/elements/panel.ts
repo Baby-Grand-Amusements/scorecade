@@ -26,6 +26,7 @@ const css = `
 @supports not (contain-intrinsic-inline-size: 1px) { :host { width: min(720px, 100vw - 48px) } }
 :host([hidden]) { display: none !important }
 :host([waiting]) { visibility: hidden }
+[hidden] { display: none !important }
 .panel { display: grid; gap: calc(var(--score-gap, 12px) * 1.5) }
 .panel > * { min-width: 0 }
 .own { align-self: start }
@@ -113,13 +114,13 @@ export class ScorePanel extends ScoresElement {
     this.#entry = h('score-entry', { exportparts: 'box, box: form-box, message, result, problem, form, label, input, hint, button, link, player' }) as ScoreEntry
     this.#board = h('score-board', { exportparts: 'box, box: board-box, message, head, title, tabs, tab, selected, row, even, blank, me, rank, name, you, value' }) as ScoreBoard
     this.#entry.scores = this.#board.scores = scores
-    ;['compact', ...SETTINGS].forEach((name) => this.changed(name))
     this.#scores.replaceChildren(this.#entry, this.#board)
     this.#panel!.classList.add('both')
   }
 
   protected join(scores: Scores) {
     const { views, finishing } = inside(scores)
+    ;['compact', ...SETTINGS].forEach((name) => this.changed(name)) // they may have changed while it was off the page
     views.add(this.#view)
     this.#size.observe(this.#board.list)
     this.#size.observe(this.#entry)

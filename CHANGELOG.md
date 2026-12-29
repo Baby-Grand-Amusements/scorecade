@@ -13,6 +13,8 @@ The results screen can now take on the look of nearly any game. This came from a
 - **New:** whatever has `slot="after"` in a panel comes below the scores, such as a "Play again" button.
 - **New:** the parts `head`, `selected`, `even`, `blank` and `you` on the board, `label`, `hint`, `player`, `result` and `problem` in the name form, and `after`. The tab that is on, and every other row, can now have a look of their own.
 - **Fixed:** with `no-scores`, or before there are any scores, the panel covered a close button in the corner of its dialog. It was still there to see, but on a phone held sideways hardly any of it could be pressed.
+- **Fixed:** if a game took a panel off the page, changed its `board`, `period` or `rows`, and put it back, the change was lost.
+- **Fixed:** a `message` with a background or padding of its own left an empty strip when there was nothing to say. The same goes for `content` with a `display` of its own.
 
 ## 0.1.0-beta.5
 

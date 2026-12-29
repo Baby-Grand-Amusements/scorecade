@@ -20,6 +20,7 @@ export const css = `
 .stale { opacity: .4; transition: opacity .2s .15s }
 .soon { animation: soon .2s .4s both }
 @keyframes soon { from { opacity: 0 } }
+[part~=result]:empty, #problem:empty { margin: 0 !important; padding: 0 !important; border: 0 !important; background: none !important; box-shadow: none !important }
 .ghost, .empty { pointer-events: none !important }
 .head { justify-content: space-between; margin-bottom: calc(var(--score-gap, 12px) / 2) }
 .title, .which, label, .me td { font-weight: 700 }
