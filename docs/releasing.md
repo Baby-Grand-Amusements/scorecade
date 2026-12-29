@@ -8,7 +8,7 @@ In a pull request:
 
 1. Set the new version in the three files `packages/*/package.json`.
 2. Add a part to `CHANGELOG.md` with that version as its heading.
-3. Put it in the address of the plain script, in `packages/scorecade/README.md` and `examples/plain/index.html`.
+3. Put it in the address of the plain script, and of the theme, in `packages/scorecade/README.md`, `docs/styling.md` and `examples/plain/index.html`.
 4. For the first version that isn't a beta, take the beta note out of the four READMEs.
 
 `pnpm test` fails with a clear message if one of these is missing. Merge it when the checks have passed.
