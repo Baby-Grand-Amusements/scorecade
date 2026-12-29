@@ -1248,6 +1248,146 @@ test('variables and parts restyle everything inside it', async (t) => {
   assert.equal(await style(board.locator('tbody td').last(), 'letter-spacing'), '4px')
 })
 
+test('compact: saving a first name moves nothing, and hardly leaves a gap', async (t) => {
+  for (const width of [330, 430, 900]) {
+    const { page, play, name, entry } = await setup(t, { body: `<div style="width: ${width}px"><score-panel compact layout="stack">${OWN}</score-panel></div>`, css: LOOK })
+    await play({ points: 500 })
+    await atRest(page)
+    const stop = await record(page)
+    await name('Ann')
+    await has(entry, 'Playing as Ann')
+    await page.waitForTimeout(400)
+    const frames = await stop()
+    assert.equal(sizes(frames).length, 1, String(sizes(frames)))
+    assert.equal(new Set(frames.map(({ board_top }) => Math.round(board_top))).size, 1)
+    // Between the last line that says something and the end of the frame around it.
+    const gap = await entry.locator('.box').evaluate((box) => {
+      const { bottom } = [...box.children].filter((part) => part.checkVisibility()).at(-1)!.getBoundingClientRect()
+      return box.getBoundingClientRect().bottom - bottom
+    })
+    assert.ok(gap < 60, `${gap} at ${width}`)
+  }
+})
+
+test('compact: for a player it knows, the panel is only as tall as what it shows, and grows smoothly if they want the form', async (t) => {
+  const css = LOOK + HIDE
+  const heights: number[] = []
+  for (const compact of ['', 'compact']) {
+    const { page, open, known, button } = await setup(t, { body: `<dialog><score-panel ${compact} layout="stack">${OWN}</score-panel></dialog>`, css })
+    await known()
+    await open()
+    await page.waitForTimeout(100)
+    heights.push((await place(page)).panel.height)
+    if (!compact) continue
+    const stop = await record(page)
+    await button('Change name').click()
+    await page.waitForTimeout(400)
+    await button('Cancel').click()
+    await page.waitForTimeout(400)
+    const grown = (await stop()).map(({ height }) => height)
+    assert.ok(grown.at(-1)! > grown[0]! + 10, `the form needs room: ${grown[0]} to ${grown.at(-1)}`)
+    grown.forEach((height, index) => assert.ok(index === 0 || height >= grown[index - 1]! - 0.5, `it shrinks: ${grown}`))
+    assert.ok(new Set(grown.map(Math.round)).size > 3, `it jumps: ${[...new Set(grown)]}`)
+  }
+  assert.ok(heights[1]! < heights[0]! - 60, `${heights}`)
+})
+
+test('compact: the round after a first name, the room that the form had is gone', async (t) => {
+  const { page, play, open, close, name } = await setup(t, { body: `<dialog><score-panel compact layout="stack">${OWN}</score-panel></dialog>` })
+  await play({ points: 500 })
+  await open()
+  await name('Ann')
+  await atRest(page)
+  const first = (await place(page)).panel.height
+  await close()
+  await page.waitForTimeout(100)
+  await play({ points: 400 })
+  await open()
+  assert.ok((await place(page)).panel.height < first - 10)
+})
+
+test('compact: the box, Save and Skip share a line, and the label is still read out', async (t) => {
+  const { page, play, input, button, entry, panel } = await setup(t, { body: `<score-panel compact>${OWN}</score-panel>`, css: LOOK })
+  await play({ points: 500 })
+  await atRest(page)
+  assert.equal(await entry.getByRole('textbox', { name: 'Your name on the board' }).getAttribute('placeholder'), 'Your name')
+  const middle = async (locator: typeof input) => { const { y, height } = (await locator.boundingBox())!; return Math.round(y + height / 2) }
+  const line = [await middle(input), await middle(button('Save')), await middle(button('Skip'))]
+  assert.ok(Math.max(...line) - Math.min(...line) <= 2, String(line))
+  await panel.evaluate((element) => element.removeAttribute('compact'))
+  await atRest(page)
+  assert.ok(await middle(button('Skip')) > await middle(input) + 20, 'and it can be turned off again')
+  assert.equal(await input.getAttribute('placeholder'), null)
+})
+
+test('whatever has slot="after" comes after the scores, and can have the keyboard', async (t) => {
+  const own = '<h1>Game over</h1><button slot="after" id="again" autofocus>Play again</button>'
+  for (const [width, layout] of [[900, 'auto'], [400, 'auto'], [900, 'stack']] as const) {
+    const { page, play, focused, panel } = await setup(t, { body: `<div style="width: ${width}px"><score-panel layout="${layout}">${own}</score-panel></div>`, css: LOOK })
+    await play({ points: 500 })
+    await atRest(page)
+    const { scores, own: content, overflows } = await place(page)
+    const button = (await page.locator('#again').boundingBox())!
+    assert.ok(button.y >= scores.top + scores.height, `${width} ${layout}`)
+    assert.equal(scores.left > content.left, width === 900 && layout === 'auto')
+    assert.equal(overflows, false)
+    assert.equal(await focused(), 'again')
+    await panel.evaluate((element) => element.toggleAttribute('no-scores', true))
+    const title = (await page.locator('h1').boundingBox())!
+    const { y } = (await page.locator('#again').boundingBox())!
+    assert.ok(y >= title.y + title.height + 8 && y < title.y + title.height + 40, 'and right after the content without them')
+  }
+})
+
+test('with nothing but a button after the scores, they have the rest to themselves', async (t) => {
+  const { page, play, panel } = await setup(t, { body: '<score-panel>\n <button slot="after">Play again</button>\n</score-panel>', css: 'body { margin: 0 }' })
+  await play({ points: 500 })
+  await atRest(page)
+  const { scores } = await place(page)
+  assert.equal(scores.left, 0)
+  assert.equal(scores.width, Math.round((await panel.boundingBox())!.width))
+})
+
+test('every piece has a part of its own, also the tab that is on and every other row', async (t) => {
+  const parts = ['result', 'label', 'hint', 'player', 'head', 'selected', 'even', 'blank', 'you']
+  const css = LOOK + parts.map((part, index) => `score-panel::part(${part}) { --is-${part}: ${index + 1} }`).join('')
+  const { page, play, entry, board, name, rival } = await setup(t, { body: `<score-panel board="points" rows="3">${OWN}</score-panel>`, css })
+  const styled = (root: typeof entry, part: string) => root.evaluate((element, part) =>
+    [...element.shadowRoot!.querySelectorAll('*')].filter((one) => one.checkVisibility() && getComputedStyle(one).getPropertyValue(`--is-${part}`) &&
+      !getComputedStyle(one.parentElement ?? element).getPropertyValue(`--is-${part}`)).map((one) => one.textContent!.trim()), part)
+  await rival('Bo', 900)
+  await play({ points: 500 })
+  await atRest(page)
+  assert.deepEqual(await styled(entry, 'result'), ['Nice run! Want it on the board?'])
+  assert.deepEqual(await styled(entry, 'label'), ['Your name on the board'])
+  assert.equal((await styled(entry, 'hint')).length, 1)
+  await name('Ann')
+  await atRest(page)
+  assert.deepEqual(await styled(entry, 'player'), ['Playing as Ann'])
+  assert.deepEqual(await styled(board, 'selected'), ['Today'])
+  await board.getByRole('button', { name: 'Week' }).click()
+  await has(board.locator('[aria-pressed=true]'), 'Week')
+  assert.deepEqual(await styled(board, 'selected'), ['Week'])
+  assert.deepEqual(await styled(board, 'you'), ['you'])
+  assert.equal((await styled(board, 'head')).length, 1)
+  // Two players, and room for two more rows. The striping goes on through those.
+  assert.deepEqual(await board.locator('tbody tr, tfoot tr').evaluateAll((rows) => rows.map((row) => row.part.contains('even'))), [false, true, false, true])
+  assert.equal(await board.locator('tfoot tr').evaluateAll((rows) => rows.filter((row) => getComputedStyle(row).getPropertyValue('--is-blank')).length), 2)
+})
+
+test('stripes can go on through the rows that nobody has taken, which can’t be seen otherwise', async (t) => {
+  for (const [css, seen] of [['', 'hidden'], ['score-board::part(blank) { visibility: visible }', 'visible']] as const) {
+    const { board } = await setup(t, { body: '<score-board rows="3"></score-board>', css: `${css} score-board::part(even) { background: rgb(0, 200, 0) }` })
+    await has(board, 'No scores yet')
+    const rows = await board.locator('tfoot tr').evaluateAll((all) => all.map((row) => {
+      const cell = getComputedStyle(row.firstElementChild!)
+      return [cell.visibility, getComputedStyle(row).backgroundColor, cell.borderTopColor]
+    }))
+    const [none, green] = ['rgba(0, 0, 0, 0)', 'rgb(0, 200, 0)']
+    assert.deepEqual(rows, [none, green, none, green].map((background) => [seen, background, none]))
+  }
+})
+
 test('the frames around the form and the board can be styled apart, or together', async (t) => {
   const css = `${LOOK} score-panel::part(box) { border-top-width: 7px } score-panel::part(form-box) { border-left-width: 3px } score-panel::part(board-box) { border-left-width: 5px }`
   const { play, entry, board } = await setup(t, { body: `<score-panel>${OWN}</score-panel>`, css })
