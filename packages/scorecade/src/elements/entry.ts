@@ -122,7 +122,8 @@ export class ScoreEntry extends ScoresElement {
    */
   fullHeight(): number {
     // Nobody without a name can open it after a round without a score.
-    if (this.empty ? this.#scores.latest : this.#compact && this.#scores.player) return 0
+    const { latest, player } = this.#scores
+    if (this.empty ? latest : this.#compact && (player || (latest && !this.#sending && latest.status !== 'needs-name'))) return 0
     return heightOf(this.#box, (copy) => {
       const [result, form, sure, known] = copy.children as unknown as HTMLElement[]
       copy.className = 'box'

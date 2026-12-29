@@ -117,7 +117,7 @@ If you wait for `finish`, as above, the panel is complete the moment you show it
 | `period` | `today`, `week` or `all` |
 | `rows` | How many players to show. 5 unless you say so. A player further down gets a row of their own below them |
 | `layout` | Where the scores go: `side` puts them beside your content, `stack` below it. Otherwise beside it when the panel is at least 560 pixels wide, or more if the letters are bigger than usual. Beside the scores, your content stays in view while they scroll, so a close button in the corner above your content needs `z-index: 1` |
-| `compact` | A shorter name form, with Save and Skip next to the name. For a player it already knows, no room is kept for the form, so the panel is only as tall as what it shows. It grows if they want to change their name |
+| `compact` | A shorter name form, with Save and Skip next to the name. Room is kept for the form only when it will ask for a name, so otherwise the panel is only as tall as what it shows. It grows if a player wants to change their name |
 | `no-scores` | Shows only your own content, for a dialog that is also your pause or help screen, or comes between two levels. Add and remove it as you like |
 | `game` | Which game, if the page has more than one |
 

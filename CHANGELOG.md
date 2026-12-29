@@ -8,7 +8,7 @@ The results screen can now take on the look of nearly any game. This came from a
 
 **To change:** nothing has to. `compact` is worth a try in every game that shows the name form above the board. If you gave a close button a `z-index` because the panel covered it, that can go, unless the button is above your content while the scores are beside it.
 
-- **New:** `<score-panel compact>` has a shorter name form, and keeps no room for it when it already knows the player. Without it, there is an empty space above the board once a name is saved.
+- **New:** `<score-panel compact>` has a shorter name form, and only keeps room for it when it asks for a name. Without it, there is an empty space above the board once a name is saved.
 - **New:** the wording `nameHere`, "Your name", which stands in the empty name box of a compact form.
 - **New:** whatever has `slot="after"` in a panel comes below the scores, such as a "Play again" button.
 - **New:** the parts `head`, `selected`, `even`, `blank` and `you` on the board, `label`, `hint`, `player`, `result` and `problem` in the name form, and `after`. The tab that is on, and every other row, can now have a look of their own.
