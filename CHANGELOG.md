@@ -2,6 +2,15 @@
 
 All three packages have the same version and are released together. Until 0.1.0, any beta can change how something is used. Whatever you have to change in your game is listed here under **To change**.
 
+## 0.1.0-beta.7
+
+The same code as 0.1.0-beta.6, with a new README for the library.
+
+**To change:** nothing.
+
+- **Changed:** the README is a short introduction now. Its details are in four guides: [the results screen](docs/results-screen.md), [styling and words](docs/styling.md), [sharing scores](docs/sharing.md) and the [reference](docs/reference.md).
+- **New:** [pictures of eleven games](docs/games.md) that use Scorecade, with links to play them and to their code.
+
 ## 0.1.0-beta.6
 
 The results screen can now take on the look of nearly any game. This came from a game inside a pretend Mac, where the scoreboard looked like a visitor.
