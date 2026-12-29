@@ -1,36 +1,80 @@
 # Scorecade
 
-Scoreboards for browser games: one tag for the whole results screen, and scores kept wherever you like.
+Scoreboards for browser games. One tag gives you the whole results screen: your own "Game over", a form for the player's name, and the board.
+
+[![The results of The Ninth Life: a newspaper with the story of the heist on the left, and the scoreboard on the right](docs/images/the-ninth-life.webp)](https://dills122.github.io/the-ninth-life/)
+
+- **No server needed.** Scores stay in the player's browser until you want to share them.
+- **It looks like your game, not like ours.** Colors, fonts, words and every part are yours to change.
+- **It works with any framework, or none.** Web components without dependencies, about 18 KB.
+- **It never gets in the way.** If something goes wrong with the scores, the game plays on.
 
 > **This is a beta.** Details can still change before 0.1.0. The [changelog](CHANGELOG.md) says what did.
 
-```html
-<score-panel>
-  <h1>Game over</h1>
-  <button autofocus>Play again</button>
-</score-panel>
-```
-
-| Package | What it is | Who needs it |
-|---|---|---|
-| [`scorecade`](packages/scorecade) | The components, with scores kept in the browser, in the service below, or in your own storage | Every game. It works without the other two |
-| [`@scorecade/service`](packages/service) | A scoring service to share scores between players. Runs on Node.js, Bun, Deno and Cloudflare, with SQLite or a database you connect | You, if you have a server of your own |
-| [`@scorecade/cloudflare`](packages/cloudflare) | That service on your own Cloudflare account, with its OpenTofu files and commands to try it, deploy it and moderate it | You, if you have no server. It brings `@scorecade/service` along |
-
-Start with the [quick start](packages/scorecade#quick-start), or open [`examples/plain/index.html`](examples/plain/index.html) after building. [`examples/node`](examples/node) is a server for it. What the service answers is in the [API](docs/api.md), and what it stores is in [What is stored](docs/privacy.md). How it all fits together is in the [design](docs/design/2026-12-27-scorecade-design.md).
-
-## Working on it
-
-You need Node.js 22.19 or newer and [pnpm](https://pnpm.io).
+## Quick start
 
 ```bash
-pnpm install
-pnpm check
+npm install scorecade
 ```
 
-`pnpm check` checks the types, builds, and runs every test, including those in a real browser. The ones for Bun and Deno are skipped if you don't have them. To run the browser tests in Safari's engine, use `BROWSER=webkit pnpm test:browser` after `pnpm --filter scorecade exec playwright install webkit`.
+Put your results inside `<score-panel>`:
 
-New versions are explained in [Releasing](docs/releasing.md), and the [security policy](SECURITY.md) says how to report a problem privately.
+```html
+<dialog>
+  <score-panel>
+    <h1>Game over</h1>
+    <button autofocus>Play again</button>
+  </score-panel>
+</dialog>
+```
+
+Say when a round begins and how it ended:
+
+```js
+import { createScores } from 'scorecade'
+
+const scores = createScores({
+  game: 'ann-space-race', // an id nobody else would pick
+  boards: { score: { name: 'High score' } }
+})
+
+let run = scores.start()               // when play begins
+
+await run.finish({ score: points })    // when it ends
+showResults()                          // your own function, such as dialog.showModal()
+```
+
+That's all of it. [No build step?](packages/scorecade#without-a-build-step) There is a plain script too.
+
+## See it in action
+
+Pick a picture to play the game.
+
+| Orbit Pop | Wide Appeal |
+|---|---|
+| [![Orbit Pop: a dialog from an old Mac, with striped rows and a Try Again button below the scores](docs/images/orbit-pop.webp)](https://dills122.github.io/successmaker-computer-lab/#orbit) | [![Wide Appeal: a pixel art newspaper with a cat as the new mayor, and the top candidates beside it](docs/images/wide-appeal.webp)](https://dills122.github.io/shwimp-for-mayor-game-jam/#play/velvet) |
+| <div align="center"><b>Pulse Drive</b></div> | <div align="center"><b>Slack Water</b></div> |
+| [![Pulse Drive: neon on black, with the name and the scores in two frames beside Play again](docs/images/pulse-drive.webp)](https://dills122.github.io/pulse-drive/) | [![Slack Water: a small board in the side panel, next to the town at night](docs/images/slack-water.webp)](https://dills122.github.io/lunch-break-jam/slack-water/) |
+
+**[All eleven games, and how each one did it](docs/games.md)**
+
+## Where the scores live
+
+| | What to do |
+|---|---|
+| In the player's browser | Nothing. This is how it starts |
+| Shared between all players | Add a `url`. Run the service [on Cloudflare](packages/cloudflare), where a small game fits in the free plan, or [on a server of your own](packages/service) |
+| Behind an API you already have | Write [two functions](docs/sharing.md#your-own-api) |
+
+## Learn more
+
+- [The results screen](docs/results-screen.md): layouts, small phones, games that draw on a canvas
+- [Styling and words](docs/styling.md): colors, fonts, every part, translations
+- [Sharing scores](docs/sharing.md): the service, or your own API
+- [Reference](docs/reference.md): every setting and function
+- For the curious: [the service's API](docs/api.md), [what it stores about players](docs/privacy.md), and [the design](docs/design/2026-12-27-scorecade-design.md)
+
+Want to change something in Scorecade itself? See [Contributing](CONTRIBUTING.md). To report a security problem privately, see the [security policy](SECURITY.md).
 
 ## License
 
