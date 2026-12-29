@@ -1,6 +1,6 @@
 import { after, before, test, type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
-import { cells, film, has, heard, type Lab, listen, openPage, spread, startLab } from '../helpers/browser.ts'
+import { BOARDS, cells, film, has, heard, type Lab, listen, openPage, spread, startLab } from '../helpers/browser.ts'
 
 let lab: Lab
 before(async () => { lab = await startLab() })
@@ -61,6 +61,38 @@ test('a storage that is down: the scores are napping, and the personal best stil
   await has(status, "This score isn't on the board.")
   assert.equal(await input.isVisible(), false)
   assert.equal(await page.evaluate(() => (window as any).scores.best('points')), 5_000)
+  await has(board, 'Your best: 5,000')
+})
+
+test('a new best shows as soon as the round ends, also while the storage is down', async (t) => {
+  const { page, play, board, serverIs, asked } = await setup(t, { expected: DOWN, script: `
+    lab.down = true
+    window.scores = createScores({ game: 'demo', storage: lab.storage, boards: ${BOARDS} })` })
+  await has(board, 'Scores are napping')
+  const best = board.getByText('Your best:')
+  assert.equal(await best.count(), 0)
+  const before = await asked('top')
+  const stop = await film(page, 'score-board')
+  await play({ time: 93_400 }) // counts for another board
+  assert.equal(await best.count(), 0)
+  await play({ points: 500 })
+  await has(board, 'Your best: 500')
+  await play({ points: 400 })
+  await has(board, 'Your best: 500')
+  await play({ points: 600 })
+  await has(board, 'Your best: 600')
+  assert.ok(spread(await stop()) < 1, 'the board changed size')
+  assert.equal(await asked('top'), before, 'it asked a storage that is down again')
+
+  // While other scores are on their way, the old answer has nothing more to say.
+  await serverIs({ down: false, delay: 300 })
+  await board.getByRole('button', { name: 'All time' }).click()
+  const busy = await page.evaluate(() => {
+    void (window as any).play({ points: 700 })
+    return document.querySelector('score-board')!.shadowRoot!.querySelector('.rows')!.getAttribute('aria-busy')
+  })
+  assert.equal(busy, 'true')
+  await has(board, 'No scores yet')
 })
 
 // Tabs
