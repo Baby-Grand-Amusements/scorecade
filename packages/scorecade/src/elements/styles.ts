@@ -38,6 +38,7 @@ input {
   flex: 1 1 9em; min-width: 0; box-sizing: border-box; padding: .4em .6em; -webkit-user-select: text; user-select: text; touch-action: auto;
   color: var(--score-text, #1c1c1f); background: var(--score-surface, #fff); border: 1px solid var(--score-muted, #5b5b66);
 }
+::placeholder { color: var(--score-muted, #5b5b66); opacity: 1 }
 .main { padding: .4em 1em; border: 1px solid transparent; color: var(--score-on-accent, #fff); background: var(--score-accent, #1a56c4) }
 .main[aria-disabled=true] { opacity: .6; transition-delay: .15s }
 .link, .tab { padding: .3em .5em; border: 0; background: none; color: var(--score-accent, #1a56c4) }

@@ -34,7 +34,7 @@ const css = `
 .empty { position: absolute; pointer-events: none } /* and then the board gets all of it */
 score-board { flex: 1 1 auto }
 .strip { font-size: var(--score-size, 16px); height: 1em; margin-bottom: -1em }
-[hidden] + .scores { grid-column: 1 / -1 }
+[hidden] + .scores, .after { grid-column: 1 / -1 }
 :host([layout=side]) .both, :host(:not([layout=stack])) .wide.both { grid-template-columns: 1fr 1fr }
 /* Stays in view while the scores scroll beside it. Below it, they would scroll through it. Without them there is
    no reason to, and it would cover a close button that comes before the panel. */
@@ -42,16 +42,19 @@ score-board { flex: 1 1 auto }
 :host([no-scores]) { contain: none; width: auto }
 :host([no-scores]) .panel { display: block }
 :host([no-scores]) .scores { display: none }
+:host([no-scores]) .after { margin-top: var(--score-gap, 12px) }
 `
 const SETTINGS = ['board', 'period', 'rows']
 
-// <score-panel board="…" period="today|week|all" rows="5" layout="auto|side|stack" no-scores game="…">
-// The whole results screen: the game's own content next to the name entry and the board.
+// <score-panel board="…" period="today|week|all" rows="5" layout="auto|side|stack" compact no-scores game="…">
+// The whole results screen: the game's own content next to the name entry and the board, and what has
+// slot="after" below all of it.
 export class ScorePanel extends ScoresElement {
-  static observedAttributes = ['game', 'no-scores', ...SETTINGS]
+  static observedAttributes = ['game', 'no-scores', 'compact', ...SETTINGS]
 
   #panel: HTMLElement | undefined
   #own = h('div', { class: 'own', part: 'content' }, h('slot', { onslotchange: () => this.#fit() }))
+  #after = h('div', { class: 'after', part: 'after' }, h('slot', { name: 'after', onslotchange: () => this.#fit() }))
   #strip!: HTMLElement // as wide as the panel and as tall as the scores' letters. #resized changes the panel's own height
   #scores!: HTMLElement
   #entry!: ScoreEntry
@@ -69,7 +72,7 @@ export class ScorePanel extends ScoresElement {
   connectedCallback() {
     if (!this.#panel) {
       this.#scores = h('div', { class: 'scores', part: 'scores' })
-      this.#panel = h('div', { class: 'panel' }, this.#own, this.#scores)
+      this.#panel = h('div', { class: 'panel' }, this.#own, this.#scores, this.#after)
       this.#strip = h('div', { class: 'strip' })
       keepInside(this.#scores)
       this.attachShadow({ mode: 'open' }).append(h('style', {}, css), this.#strip, this.#panel)
@@ -107,10 +110,10 @@ export class ScorePanel extends ScoresElement {
   }
 
   protected build(scores: Scores) {
-    this.#entry = h('score-entry', { exportparts: 'box, box: form-box, message, form, input, button, link' }) as ScoreEntry
-    this.#board = h('score-board', { exportparts: 'box, box: board-box, message, title, tabs, tab, row, me, rank, name, value' }) as ScoreBoard
+    this.#entry = h('score-entry', { exportparts: 'box, box: form-box, message, result, problem, form, label, input, hint, button, link, player' }) as ScoreEntry
+    this.#board = h('score-board', { exportparts: 'box, box: board-box, message, head, title, tabs, tab, selected, row, even, blank, me, rank, name, you, value' }) as ScoreBoard
     this.#entry.scores = this.#board.scores = scores
-    SETTINGS.forEach((name) => this.changed(name))
+    ;['compact', ...SETTINGS].forEach((name) => this.changed(name))
     this.#scores.replaceChildren(this.#entry, this.#board)
     this.#panel!.classList.add('both')
   }
@@ -137,6 +140,7 @@ export class ScorePanel extends ScoresElement {
 
   protected changed(name: string) {
     if (name === 'no-scores') return this.#hold()
+    if (name === 'compact') return void this.#entry.toggleAttribute(name, this.hasAttribute(name))
     const value = this.getAttribute(name) ?? (name === 'rows' ? '5' : null)
     if (value === null) this.#board.removeAttribute(name)
     else this.#board.setAttribute(name, value)
@@ -160,7 +164,10 @@ export class ScorePanel extends ScoresElement {
 
   // A game that draws its results on a canvas has nothing to put here, so it gets no room either.
   #fit() {
-    this.#own.hidden = !this.childElementCount && !this.textContent!.trim()
+    const empty = (place: HTMLElement) => (place.firstChild as HTMLSlotElement).assignedNodes()
+      .every((node) => node instanceof Text && !node.data.trim())
+    this.#own.hidden = empty(this.#own)
+    this.#after.hidden = empty(this.#after)
   }
 
   // Told before anything is painted.

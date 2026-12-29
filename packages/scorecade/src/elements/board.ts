@@ -13,6 +13,9 @@ interface Line {
   value: string
 }
 
+// Every other row, because ::part() can't be counted from outside.
+const even = (index: number) => (index % 2 ? ' even' : '')
+
 // <score-board board="…" period="today|week|all" rows="10" game="…">
 export class ScoreBoard extends ScoresElement {
   static observedAttributes = ['game', 'board', 'period', 'rows']
@@ -70,7 +73,7 @@ export class ScoreBoard extends ScoresElement {
     this.#title = h('div', { class: 'title', part: 'title', 'aria-hidden': 'true' })
     const tabs = (label: string, name: string, all: Iterable<HTMLElement>) => h('div', { class: name, part: 'tabs', role: 'group', 'aria-label': label }, ...all)
     this.#choice = tabs(text.boards, 'tabs which', this.#which.values())
-    this.#box = this.box(h('div', { class: 'head' }, this.#title, this.#choice, tabs(text.periods, 'tabs', this.#periods.values())), this.#rows)
+    this.#box = this.box(h('div', { class: 'head', part: 'head' }, this.#title, this.#choice, tabs(text.periods, 'tabs', this.#periods.values())), this.#rows)
     this.#check()
   }
 
@@ -182,8 +185,12 @@ export class ScoreBoard extends ScoresElement {
     this.#title.hidden = !this.#choice.hidden
     this.#title.textContent = name
     this.#caption.textContent = `${name}, ${text[period]}`
-    this.#which.forEach((tab, id) => tab.setAttribute('aria-pressed', String(id === this.#id)))
-    this.#periods.forEach((tab, id) => tab.setAttribute('aria-pressed', String(id === period)))
+    const press = (tab: HTMLElement, on: boolean) => {
+      tab.setAttribute('aria-pressed', String(on))
+      tab.part.toggle('selected', on)
+    }
+    this.#which.forEach((tab, id) => press(tab, id === this.#id))
+    this.#periods.forEach((tab, id) => press(tab, id === period))
     this.#waitForRows()
   }
 
@@ -202,7 +209,7 @@ export class ScoreBoard extends ScoresElement {
   #makeRoom(shown: Line[]) {
     const count = Math.max(0, this.#options.limit + 1 - shown.length)
     this.#spare.replaceChildren(...Array.from({ length: count }, (_, index) =>
-      h('tr', { class: `spare ${index === count - 1 && !shown.some(({ apart }) => apart) ? 'apart' : ''}` },
+      h('tr', { class: `spare ${index === count - 1 && !shown.some(({ apart }) => apart) ? 'apart' : ''}`, part: `blank${even(shown.length + index)}` },
         ...['rank', 'name', 'value'].map((part) => h('td', { part }, '\u00a0')))
     ))
   }
@@ -251,10 +258,10 @@ export class ScoreBoard extends ScoresElement {
       before[0]!, h('table', {}, h('tfoot', {}, ...before.slice(1))))
     const { you } = inside(this.#scores).text
     this.#body.replaceChildren(
-      ...lines.map(({ mine, apart, rank, name, value }) =>
-        h('tr', { class: `${mine ? 'me' : ''} ${apart ? 'apart' : ''}`, part: mine ? 'row me' : 'row' },
+      ...lines.map(({ mine, apart, rank, name, value }, index) =>
+        h('tr', { class: `${mine ? 'me' : ''} ${apart ? 'apart' : ''}`, part: `row${even(index)}${mine ? ' me' : ''}` },
           h('td', { part: 'rank' }, rank),
-          h('td', { part: 'name' }, name, ...(mine ? [' ', h('span', { class: 'you' }, you)] : [])),
+          h('td', { part: 'name' }, name, ...(mine ? [' ', h('span', { class: 'you', part: 'you' }, you)] : [])),
           h('td', { part: 'value' }, value)
         )
       )

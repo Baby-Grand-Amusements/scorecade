@@ -27,6 +27,7 @@ export const TEXT = {
   staysWith: 'That score stays with {name}.',
 
   nameLabel: 'Your name on the board',
+  nameHere: 'Your name',
   namePublic: "Everyone can see this. Don't use your full name.",
   nameOnDevice: 'Names stay on this device.',
   nameFormat: 'Use 2 to 16 letters from A to Z.',
