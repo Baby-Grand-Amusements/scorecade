@@ -21,7 +21,7 @@ let installed = ''
 const cli = (...words: string[]) => run(process.execPath, [join(installed, 'dist/cli.js'), ...words], { cwd: scores })
 
 before(async () => {
-  await run('pnpm', ['--filter', '@scorecade/service', 'build'], { cwd: root })
+  // "pnpm test" builds both packages first. Building one here would take its files away from the tests that run meanwhile.
   folder = await realpath(await mkdtemp(join(tmpdir(), 'scorecade-cloudflare-')))
   scores = join(folder, 'scores')
   installed = join(scores, 'node_modules/@scorecade/cloudflare')
