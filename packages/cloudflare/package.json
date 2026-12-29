@@ -43,7 +43,7 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "typecheck": "tsc -p .",
-    "test": "node scripts/build.mjs && node --test 'test/*.test.ts'"
+    "test": "pnpm --filter @scorecade/service build && node scripts/build.mjs && node --test 'test/*.test.ts'"
   },
   "dependencies": {
     "@scorecade/service": "workspace:*",
