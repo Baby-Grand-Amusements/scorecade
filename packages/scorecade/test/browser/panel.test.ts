@@ -1250,13 +1250,14 @@ test('variables and parts restyle everything inside it', async (t) => {
 })
 
 test('compact: saving a first name moves nothing, and hardly leaves a gap', async (t) => {
-  for (const width of [330, 430, 900]) {
+  // At some of these widths, what it says to a player wraps, and is taller than the form. Which ones depends on the font.
+  for (const [width, player] of [[330, 'Ann'], [380, 'Ann'], [405, 'Ann'], [430, 'Ann'], [480, 'Maximilian Wolfe'], [900, 'Ann']] as const) {
     const { page, play, name, entry } = await setup(t, { body: `<div style="width: ${width}px"><score-panel compact layout="stack">${OWN}</score-panel></div>`, css: LOOK })
     await play({ points: 500 })
     await atRest(page)
     const stop = await record(page)
-    await name('Ann')
-    await has(entry, 'Playing as Ann')
+    await name(player)
+    await has(entry, `Playing as ${player}`)
     await page.waitForTimeout(400)
     const frames = await stop()
     assert.equal(sizes(frames).length, 1, String(sizes(frames)))
