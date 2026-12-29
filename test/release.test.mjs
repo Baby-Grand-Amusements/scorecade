@@ -46,7 +46,7 @@ test('it finds what would go wrong on npm', () => {
 
 test('a game that uses the plain script gets this version, and always the same one', async () => {
   const [{ version }] = packages()
-  for (const path of ['packages/scorecade/README.md', 'examples/plain/index.html']) {
+  for (const path of ['packages/scorecade/README.md', 'docs/styling.md', 'examples/plain/index.html']) {
     const found = [...(await read(path)).matchAll(/cdn\.jsdelivr\.net\/npm\/scorecade@([^/]+)\//g)].map((match) => match[1])
     assert.deepEqual([...new Set(found)], [version], path)
   }
