@@ -37,6 +37,7 @@ export class ScoreBoard extends ScoresElement {
   #byPlayer = false // because they pressed it
   #played: string[] | null = null // the run it was last chosen for
   #drawn: string | null = null // what the rows and the message say now
+  #view: BoardView | null = null // the answer they come from, unless another one is on its way
   #visible = false
   #preparing = 0
   #seen: IntersectionObserver | undefined
@@ -145,7 +146,11 @@ export class ScoreBoard extends ScoresElement {
     this.#reopen()
   }
 
-  #onChange = () => this.#follow()
+  #onChange = () => {
+    this.#follow()
+    // Nobody asks a storage that is down again when a round ends, but the player's best may be new.
+    if (this.#view?.offline) this.#draw(this.#view)
+  }
 
   // Watches the scores, or stops, whichever is due.
   #open() {
@@ -195,13 +200,15 @@ export class ScoreBoard extends ScoresElement {
   }
 
   #waitForRows() {
-    if (this.#drawn === null) {
+    this.#view = null
+    const first = this.#drawn === null
+    if (first) {
       this.#body.replaceChildren()
       this.#makeRoom([])
       this.#say([inside(this.#scores).text.loading])
     }
-    this.#message.classList.toggle('soon', this.#drawn === null)
-    this.#rows.classList.toggle('stale', this.#drawn !== null)
+    this.#message.classList.toggle('soon', first)
+    this.#rows.classList.toggle('stale', !first)
     this.#rows.setAttribute('aria-busy', 'true')
   }
 
@@ -219,7 +226,9 @@ export class ScoreBoard extends ScoresElement {
     this.#message.hidden = lines.length === 0
   }
 
-  #draw({ rows, me, offline }: BoardView) {
+  #draw(view: BoardView) {
+    this.#view = view
+    const { rows, me, offline } = view
     const scores = this.#scores
     const { text } = inside(scores)
     const { player } = scores
@@ -243,11 +252,10 @@ export class ScoreBoard extends ScoresElement {
     this.#rows.removeAttribute('aria-busy')
     const drawn = JSON.stringify([lines, message, this.#options.limit])
     if (drawn === this.#drawn) return
-    const first = this.#drawn === null
-    this.#drawn = drawn
     const change = () => this.#replace(lines, message)
-    if (first) change()
+    if (this.#drawn === null) change()
     else glide(this.#box, change)
+    this.#drawn = drawn
   }
 
   // The old rows fade out over the new ones as those fade in. Those that stay the same don't, or they would go

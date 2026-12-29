@@ -2,6 +2,12 @@
 
 All three packages have the same version and are released together. Until 0.1.0, any beta can change how something is used. Whatever you have to change in your game is listed here under **To change**.
 
+## Next
+
+**To change:** nothing.
+
+- **Fixed:** on a scoreboard that is always on the page, a new best score that was reached while the scores couldn't be loaded only showed up a minute or more later. Now "Your best" is there as soon as the round ends.
+
 ## 0.1.0-beta.7
 
 The same code as 0.1.0-beta.6, with a new README for the library.
