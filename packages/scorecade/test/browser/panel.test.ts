@@ -1293,6 +1293,25 @@ test('compact: for a player it knows, the panel is only as tall as what it shows
   assert.ok(heights[1]! < heights[0]! - 60, `${heights}`)
 })
 
+test('compact: a round that can’t be on the board leaves no room for a name, and the next one does', async (t) => {
+  const { page, play, open, close, entry } = await setup(t, { body: `<dialog><score-panel compact layout="stack">${OWN}</score-panel></dialog>` })
+  await play({ points: 0 })
+  await open()
+  await has(entry, "This score isn't on the board.")
+  await atRest(page)
+  const gap = await entry.evaluate((element) => {
+    const box = element.shadowRoot!.querySelector('.box')!
+    const says = box.querySelector('[part~=result]')!
+    return box.getBoundingClientRect().bottom - says.getBoundingClientRect().bottom
+  })
+  assert.ok(gap < 20, String(gap))
+  await close()
+  await page.waitForTimeout(100)
+  await play({ points: 500 })
+  await open()
+  assert.ok(await entry.getByRole('textbox').isVisible())
+})
+
 test('compact: the round after a first name, the room that the form had is gone', async (t) => {
   const { page, play, open, close, name } = await setup(t, { body: `<dialog><score-panel compact layout="stack">${OWN}</score-panel></dialog>` })
   await play({ points: 500 })
