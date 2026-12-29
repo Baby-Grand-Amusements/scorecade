@@ -6,15 +6,18 @@ import { fade, glide, h, heightOf, letGo, rankText, ScoresElement } from './dom.
 const PRESSES = ['Enter', ' ', 'Escape']
 const LONGEST_PRESS_MS = 5_000
 
-// <score-entry game="…"> shows how the last run did, and asks for a name when one is needed.
+// <score-entry game="…" compact> shows how the last run did, and asks for a name when one is needed.
 export class ScoreEntry extends ScoresElement {
-  static observedAttributes = ['game']
+  static observedAttributes = ['game', 'compact']
 
   #scores!: Scores
   #text!: Text
   #box!: HTMLElement
   #result!: HTMLElement
   #form!: HTMLElement
+  #label!: HTMLElement
+  #line!: HTMLElement
+  #links!: HTMLElement
   #input!: HTMLInputElement
   #problem!: HTMLElement
   #save!: HTMLElement
@@ -47,24 +50,24 @@ export class ScoreEntry extends ScoresElement {
     this.#editing = this.#asking = false
     this.#undo = null
     this.#note = ''
-    this.#result = h('p', { part: 'message', role: 'status', 'aria-live': 'polite' })
+    this.#result = h('p', { part: 'message result', role: 'status', 'aria-live': 'polite' })
     this.#input = h('input', {
       id: 'name', part: 'input', type: 'text', maxlength: 16, autocomplete: 'off', autocapitalize: 'off',
       autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'done', 'aria-describedby': 'rule problem'
     })
-    this.#problem = h('p', { id: 'problem', part: 'message', role: 'status', 'aria-live': 'polite' })
+    this.#problem = h('p', { id: 'problem', part: 'message problem', role: 'status', 'aria-live': 'polite' })
     this.#save = h('button', { type: 'submit', class: 'main', part: 'button' }, text.save)
     this.#others = h('div', { class: 'links' })
     this.#skip = this.#link(text.skip, () => this.#leave())
     this.#someoneElse = this.#link(text.someoneElse, () => this.#newPlayer())
     this.#forget = this.#link(text.remove, () => this.#update({ asking: true }))
     this.#form = h('form', { part: 'form', hidden: true, novalidate: true, onsubmit: (event) => this.#submit(event) },
-      h('label', { for: 'name' }, text.nameLabel),
-      h('div', { class: 'line' }, this.#input, this.#save),
-      h('div', { class: 'note' }, this.#problem, h('p', { id: 'rule', class: 'quiet small' }, onDevice ? text.nameOnDevice : text.namePublic),
-        ...(onDevice ? [nameFormat] : [nameFormat, nameRefused, nameSlowDown, offline]).map((says) => h('p', { class: 'spare', part: 'message' }, says))),
+      this.#label = h('label', { for: 'name', part: 'label' }, text.nameLabel),
+      this.#line = h('div', { class: 'line' }, this.#input, this.#save),
+      h('div', { class: 'note' }, this.#problem, h('p', { id: 'rule', class: 'quiet small', part: 'hint' }, onDevice ? text.nameOnDevice : text.namePublic),
+        ...(onDevice ? [nameFormat] : [nameFormat, nameRefused, nameSlowDown, offline]).map((says) => h('p', { class: 'spare', part: 'message problem' }, says))),
       this.#others,
-      h('div', { class: 'links' }, this.#skip, this.#someoneElse, this.#forget)
+      this.#links = h('div', { class: 'links' }, this.#someoneElse, this.#forget)
     )
     this.#sure = h('div', { class: 'sure', hidden: true, role: 'group', 'aria-label': text.remove },
       h('p', {}, text.removeSure),
@@ -73,7 +76,7 @@ export class ScoreEntry extends ScoresElement {
         this.#link(text.removeNo, () => this.#leave())
       )
     )
-    this.#who = h('span', { class: 'quiet' })
+    this.#who = h('span', { class: 'quiet', part: 'player' })
     this.#known = h('div', { class: 'links' }, this.#who,
       this.#link(text.changeName, () => this.#edit()),
       this.#link(text.someoneElse, () => this.#newPlayer())
@@ -83,10 +86,28 @@ export class ScoreEntry extends ScoresElement {
 
   protected join(scores: Scores) {
     scores.addEventListener('change', this.#onChange)
-    this.#show()
+    this.changed()
     // Whatever changes before it is first seen, or along with it, needs no animation.
     this.#settled = false
     requestAnimationFrame(() => requestAnimationFrame(() => { this.#settled = true }))
+  }
+
+  protected changed() {
+    this.#arrange()
+    this.#show()
+  }
+
+  // Compact, the way out is next to Save, and the label is where the name will be.
+  get #compact() {
+    return this.hasAttribute('compact')
+  }
+  #arrange() {
+    const compact = this.#compact
+    if (compact) this.#line.append(this.#skip)
+    else this.#links.prepend(this.#skip)
+    this.#label.classList.toggle('sr', compact)
+    if (compact) this.#input.placeholder = this.#text.nameHere
+    else this.#input.removeAttribute('placeholder')
   }
 
   protected leave(scores: Scores) {
@@ -97,21 +118,29 @@ export class ScoreEntry extends ScoresElement {
   /**
    * How tall it is with the name form open, whether or not it is open now. Without the names of other players,
    * or a panel that fits its place perfectly wouldn't any more once a family has played.
+   * Compact, that is only for someone who will be asked for a name. For others it opens if they want it to.
    */
   fullHeight(): number {
     // Nobody without a name can open it after a round without a score.
-    if (this.#scores.latest && this.empty) return 0
-    return heightOf(this.#box, (copy) => {
+    const { latest, player } = this.#scores
+    if (this.empty ? latest : this.#compact && (player || (latest && !this.#sending && latest.status !== 'needs-name'))) return 0
+    // Or with what it says to a player, if that wraps and is taller. A name can have 16 letters.
+    return Math.max(...[true, false].map((asks) => heightOf(this.#box, (copy) => {
       const [result, form, sure, known] = copy.children as unknown as HTMLElement[]
       copy.className = 'box'
       result!.textContent ||= this.#text.askName
-      form!.hidden = false
-      const links = form!.lastElementChild!
-      links.firstElementChild!.textContent = this.#text.cancel // as it says once they have a name
-      for (const link of links.children) (link as HTMLElement).hidden = false
+      known!.firstElementChild!.textContent = fill(this.#text.playingAs, { name: 'n'.repeat(16) })
+      form!.hidden = !asks
+      const links = form!.lastElementChild as HTMLElement
+      if (!this.#compact) {
+        links.hidden = false
+        links.firstElementChild!.textContent = this.#text.cancel // as it says once they have a name
+        for (const link of links.children) (link as HTMLElement).hidden = false
+      }
       ;(links.previousElementSibling as HTMLElement).hidden = true
-      sure!.hidden = known!.hidden = true
-    })
+      known!.hidden = asks
+      sure!.hidden = true
+    })))
   }
 
   /** It has nothing to say. */
@@ -262,6 +291,7 @@ export class ScoreEntry extends ScoresElement {
 
     this.#skip.textContent = player || this.#undo || !needsName ? text.cancel : text.skip
     this.#someoneElse.hidden = !player
+    this.#links.hidden = this.#compact && !player
     this.#forget.hidden = !player || !inside(this.#scores).canForget
     const others = players.flatMap(({ name, active }, index) => (name && !active ? [[name, index] as const] : []))
     this.#others.hidden = others.length === 0
