@@ -55,6 +55,6 @@ test('every picture is used, and says what it shows', () => {
 })
 
 test('the games page and the front page only show games that exist here', () => {
-  const games = links('docs/games.md').filter(({ address }) => address.startsWith('https://dills122.github.io/')).map(({ address }) => address)
-  for (const { address } of links('README.md')) if (address.startsWith('https://dills122.github.io/')) assert.ok(games.includes(address), address)
+  const games = links('docs/games.md').filter(({ address }) => address.startsWith('https://baby-grand-amusements.github.io/')).map(({ address }) => address)
+  for (const { address } of links('README.md')) if (address.startsWith('https://baby-grand-amusements.github.io/')) assert.ok(games.includes(address), address)
 })

@@ -2,7 +2,7 @@
 
 Scoreboards for browser games. One tag gives you the whole results screen: your own "Game over", a form for the player's name, and the board.
 
-[![The results of The Ninth Life: a newspaper with the story of the heist on the left, and the scoreboard on the right](docs/images/the-ninth-life.webp)](https://dills122.github.io/the-ninth-life/)
+[![The results of The Ninth Life: a newspaper with the story of the heist on the left, and the scoreboard on the right](docs/images/the-ninth-life.webp)](https://baby-grand-amusements.github.io/the-ninth-life/)
 
 - **No server needed.** Scores stay in the player's browser until you want to share them.
 - **It looks like your game, not like ours.** Colors, fonts, words and every part are yours to change.
@@ -52,9 +52,9 @@ Pick a picture to play the game.
 
 | Orbit Pop | Wide Appeal |
 |---|---|
-| [![Orbit Pop: a dialog from an old Mac, with striped rows and a Try Again button below the scores](docs/images/orbit-pop.webp)](https://dills122.github.io/successmaker-computer-lab/#orbit) | [![Wide Appeal: a pixel art newspaper with a cat as the new mayor, and the top candidates beside it](docs/images/wide-appeal.webp)](https://dills122.github.io/shwimp-for-mayor-game-jam/#play/velvet) |
+| [![Orbit Pop: a dialog from an old Mac, with striped rows and a Try Again button below the scores](docs/images/orbit-pop.webp)](https://baby-grand-amusements.github.io/successmaker-computer-lab/#orbit) | [![Wide Appeal: a pixel art newspaper with a cat as the new mayor, and the top candidates beside it](docs/images/wide-appeal.webp)](https://baby-grand-amusements.github.io/shwimp-for-mayor-game-jam/#play/velvet) |
 | <div align="center"><b>Pulse Drive</b></div> | <div align="center"><b>Slack Water</b></div> |
-| [![Pulse Drive: neon on black, with the name and the scores in two frames beside Play again](docs/images/pulse-drive.webp)](https://dills122.github.io/pulse-drive/) | [![Slack Water: a small board in the side panel, next to the town at night](docs/images/slack-water.webp)](https://dills122.github.io/lunch-break-jam/slack-water/) |
+| [![Pulse Drive: neon on black, with the name and the scores in two frames beside Play again](docs/images/pulse-drive.webp)](https://baby-grand-amusements.github.io/pulse-drive/) | [![Slack Water: a small board in the side panel, next to the town at night](docs/images/slack-water.webp)](https://baby-grand-amusements.github.io/lunch-break-jam/slack-water/) |
 
 **[All eleven games, and how each one did it](docs/games.md)**
 
